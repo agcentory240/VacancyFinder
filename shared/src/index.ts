@@ -1,3 +1,8 @@
 // Общий контракт панели и сервера: zod-схемы, DTO, перечисления статусов.
-// Наполняется в Фазе 1.
-export {};
+
+/** Элемент списка резюме — ответ `GET /resume`. */
+export interface ResumeListItem {
+  id: number;
+  name: string;
+  archive: boolean;
+}
