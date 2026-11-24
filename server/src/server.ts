@@ -1,6 +1,8 @@
 // Точка входа API-сервера (express).
 import express from 'express';
 import { closeHhBrowser, getHhContext, openHhLogin } from '../parsers/hh/login-hh.js';
+import { migrate } from './db/migrate.js';
+import { listResumes } from './db/repositories/resume.repository.js';
 
 const PORT = 4999;
 
@@ -8,6 +10,17 @@ const app = express();
 
 app.get('/', (_req, res) => {
   res.json(true);
+});
+
+app.get('/resume', (_req, res) => {
+  try {
+    res.json(listResumes());
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 });
 
 app.get('/login-hh', async (_req, res) => {
@@ -35,7 +48,12 @@ app.get('/close-browser', async (_req, res) => {
   }
 });
 
+const applied = migrate();
+
 app.listen(PORT, () => {
   // eslint-disable-next-line no-console
-  console.log(`server listening on http://localhost:${PORT}`);
+  console.log(
+    `server listening on http://localhost:${PORT}` +
+      (applied.length ? ` | migrations: ${applied.join(', ')}` : ''),
+  );
 });

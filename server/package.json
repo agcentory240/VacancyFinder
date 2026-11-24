@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "db:generate": "echo \"db:generate появится в Фазе 1 (drizzle-kit)\"",
-    "db:migrate": "echo \"db:migrate появится в Фазе 1 (drizzle-kit)\"",
+    "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "echo \"db:seed появится в Фазе 1\"",
     "parse:once": "echo \"parse:once появится в Фазе 2 (парсер)\""
   },

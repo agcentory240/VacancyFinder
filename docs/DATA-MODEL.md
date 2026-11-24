@@ -50,6 +50,22 @@ erDiagram
 | `created_at` | TEXT | NOT NULL | |
 | `updated_at` | TEXT | NOT NULL | |
 
+#### 2.1.1 Фактическая схема (реализовано)
+
+На текущем этапе в БД создана упрощённая таблица `resume` (миграция
+`server/src/db/migrations/0001_create_resume.sql`). Отличается от целевой модели выше:
+другие имя таблицы и состав колонок.
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `name` | TEXT | NOT NULL | Название резюме |
+| `archive` | INTEGER | NOT NULL DEFAULT 0, CHECK IN (0, 1) | Признак архива, в API — `boolean` |
+
+API: `GET /resume` → `[{ id, name, archive }]`, сортировка по `id DESC`.
+При переходе к целевой модели `resumes`/`resume_profiles` таблица `resume` расширяется
+новыми миграциями (переименование и перенос данных — отдельными шагами).
+
 ### 2.2 `resume_profiles` — формализованный профиль резюме
 
 | Колонка | Тип | Описание |
