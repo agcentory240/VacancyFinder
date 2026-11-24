@@ -1,2 +1,41 @@
-// Точка входа API-сервера. Fastify, конфигурация и роуты подключаются в Фазе 1.
-export const SERVER_ENTRY_READY = true;
+// Точка входа API-сервера (express).
+import express from 'express';
+import { closeHhBrowser, getHhContext, openHhLogin } from '../parsers/hh/login-hh.js';
+
+const PORT = 4999;
+
+const app = express();
+
+app.get('/', (_req, res) => {
+  res.json(true);
+});
+
+app.get('/login-hh', async (_req, res) => {
+  try {
+    const context = await getHhContext();
+    const { profileDir } = await openHhLogin(context);
+    res.json({ ok: true, profileDir });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+app.get('/close-browser', async (_req, res) => {
+  try {
+    const closed = await closeHhBrowser();
+    res.json({ ok: true, closed });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+app.listen(PORT, () => {
+  // eslint-disable-next-line no-console
+  console.log(`server listening on http://localhost:${PORT}`);
+});

@@ -24,6 +24,9 @@ npm-debug.log*
 storageState.json
 playwright/.auth/
 
+# Профили браузера (cookies, сессии hh.ru)
+server/profiles/
+
 # ОС и редакторы
 .DS_Store
 .idea/

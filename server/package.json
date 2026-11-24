@@ -15,9 +15,12 @@
     "parse:once": "echo \"parse:once появится в Фазе 2 (парсер)\""
   },
   "dependencies": {
-    "@vacancyfinder/shared": "*"
+    "@vacancyfinder/shared": "*",
+    "express": "^4.22.3",
+    "playwright": "^1.65.1"
   },
   "devDependencies": {
+    "@types/express": "^4.17.25",
     "@types/node": "^22.10.0",
     "tsx": "^4.19.2"
   }

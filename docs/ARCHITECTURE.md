@@ -171,7 +171,7 @@ db/client.ts             — better-sqlite3, PRAGMA, миграции
 | Переменная | Обязательна | По умолчанию | Назначение |
 | --- | --- | --- | --- |
 | `NODE_ENV` | нет | `development` | Режим работы |
-| `PORT` | нет | `3000` | Порт API |
+| `PORT` | нет | `4999` | Порт API (в текущей реализации зашит в `server/src/server.ts`) |
 | `DATABASE_URL` | нет | `data/vacancyfinder.db` | Путь к SQLite |
 | `LOG_LEVEL` | нет | `info` | Уровень pino |
 | `HH_USER_AGENT` | да | — | User-Agent с контактом разработчика (требование hh.ru) |
