@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+data/
+*.md
+package-lock.json
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+playwright/
+storageState.json

@@ -1,0 +1,228 @@
+# Модель данных (SQLite)
+
+Источник истины для схемы — `server/src/db/schema.ts` (Drizzle). Этот документ описывает
+назначение таблиц, инварианты и правила изменения схемы. При расхождении кода и документа
+документ правится в том же изменении.
+
+---
+
+## 1. Принципы
+
+1. **SQLite в режиме WAL.** На старте: `PRAGMA journal_mode = WAL`,
+   `PRAGMA foreign_keys = ON`, `PRAGMA busy_timeout = 5000`, `PRAGMA synchronous = NORMAL`.
+2. **Суррогатные ключи.** Первичный ключ — `id INTEGER PRIMARY KEY AUTOINCREMENT`;
+   внешние идентификаторы хранятся отдельно (`source` + `external_id`).
+3. **Время — ISO-8601 UTC** в `TEXT` (`2026-01-31T09:15:00Z`). Всегда `Z`, без локальных зон.
+4. **Деньги — целые числа** в минимальных единицах валюты (рубли без копеек для hh.ru),
+   валюта в отдельной колонке (`currency`, ISO-4217).
+5. **Структурированные поля** (навыки, списки регионов) — `TEXT` с JSON + zod-валидация
+   при чтении. Не использовать SQLite JSON-операторы в критичных запросах без индексов.
+6. **Мягкое удаление** только там, где нужна история (`resumes.is_active`).
+   Вакансии не удаляются, а помечаются `is_archived`.
+7. **Upsert, а не вставка.** Повторный парсинг обновляет запись по `(source, external_id)`.
+
+---
+
+## 2. Схема
+
+```mermaid
+erDiagram
+    resumes ||--|| resume_profiles : "профиль"
+    resumes ||--o{ matches : ""
+    search_profiles ||--o{ parse_runs : "запускает"
+    search_profiles ||--o{ search_profile_vacancies : ""
+    vacancies ||--o{ search_profile_vacancies : ""
+    vacancies ||--o{ matches : ""
+    matches ||--o{ match_decisions : ""
+    parse_runs ||--o{ search_profile_vacancies : "первым увидел"
+```
+
+### 2.1 `resumes` — резюме пользователя
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK | |
+| `title` | TEXT | NOT NULL | Внутреннее название («Backend Node.js») |
+| `source` | TEXT | NOT NULL, CHECK IN (`hh`, `manual`, `file`) | Откуда резюме |
+| `external_resume_id` | TEXT | NULL, UNIQUE вместе с `source` | Идентификатор резюме на hh.ru |
+| `raw_text` | TEXT | NULL | Исходный текст резюме (личные данные) |
+| `is_active` | INTEGER | NOT NULL DEFAULT 1 | Участвует ли в матчинге |
+| `created_at` | TEXT | NOT NULL | |
+| `updated_at` | TEXT | NOT NULL | |
+
+### 2.2 `resume_profiles` — формализованный профиль резюме
+
+| Колонка | Тип | Описание |
+| --- | --- | --- |
+| `resume_id` | INTEGER | PK, FK → `resumes.id` ON DELETE CASCADE |
+| `target_titles` | TEXT (JSON) | Целевые названия должностей |
+| `skills` | TEXT (JSON) | Массив навыков (нормализованный регистр) |
+| `grade` | TEXT | `intern` / `junior` / `middle` / `senior` / `lead` |
+| `min_salary` | INTEGER | Ожидание по нижней границе, NULL — не задано |
+| `currency` | TEXT | ISO-4217, по умолчанию `RUB` |
+| `remote_only` | INTEGER | 0/1 |
+| `locations` | TEXT (JSON) | Желаемые города/регионы (id hh.ru) |
+| `excluded_keywords` | TEXT (JSON) | Стоп-слова («1С», «продажи») |
+| `updated_at` | TEXT | |
+
+### 2.3 `search_profiles` — поисковые профили hh.ru
+
+| Колонка | Тип | Описание |
+| --- | --- | --- |
+| `id` | INTEGER PK | |
+| `name` | TEXT NOT NULL | Человекочитаемое имя профиля |
+| `query` | TEXT | Поисковая фраза (`text` в API hh.ru) |
+| `area_ids` | TEXT (JSON) | Массив id регионов |
+| `professional_role_ids` | TEXT (JSON) | Массив id профролей |
+| `experience` | TEXT (JSON) | Массив значений `experience` |
+| `schedule` | TEXT (JSON) | Формат занятости/графика |
+| `salary_from` | INTEGER | Нижняя граница ЗП для фильтра |
+| `salary_to` | INTEGER | Верхняя граница, NULL — нет |
+| `currency` | TEXT | ISO-4217 |
+| `only_with_salary` | INTEGER | 0/1 |
+| `per_page` | INTEGER NOT NULL DEFAULT 100 | Максимум 100 |
+| `max_pages` | INTEGER NOT NULL DEFAULT 20 | Глубина обхода |
+| `is_active` | INTEGER NOT NULL DEFAULT 1 | |
+| `cron` | TEXT | Расписание (NULL — только вручную) |
+| `last_run_at` | TEXT | |
+| `created_at` / `updated_at` | TEXT | |
+
+### 2.4 `vacancies` — нормализованные вакансии
+
+| Колонка | Тип | Описание |
+| --- | --- | --- |
+| `id` | INTEGER PK | |
+| `source` | TEXT NOT NULL | `hh` |
+| `external_id` | TEXT NOT NULL | id вакансии на hh.ru |
+| `name` | TEXT NOT NULL | Название вакансии |
+| `employer_external_id` | TEXT | id работодателя |
+| `employer_name` | TEXT | Название компании |
+| `area_external_id` | TEXT | id региона |
+| `area_name` | TEXT | Название региона |
+| `salary_from` | INTEGER | NULL — не указана |
+| `salary_to` | INTEGER | NULL |
+| `currency` | TEXT | NULL, если зарплата не указана |
+| `salary_gross` | INTEGER | 0/1, NULL — неизвестно |
+| `experience` | TEXT | `noExperience` … `moreThan6` |
+| `employment` | TEXT | `full`, `part`, `project`, `volunteer`, `probation` |
+| `schedule` | TEXT | `fullDay`, `remote`, `flexible`, `shift`, `flyInFlyOut` |
+| `description_text` | TEXT | Текст описания (без HTML) |
+| `description_html` | TEXT | Оригинальный HTML |
+| `key_skills` | TEXT (JSON) | Массив навыков |
+| `published_at` | TEXT NOT NULL | Дата публикации на hh.ru |
+| `alternate_url` | TEXT NOT NULL | Ссылка на вакансию |
+| `is_archived` | INTEGER DEFAULT 0 | Вакансия снята/в архиве |
+| `raw_json` | TEXT | Исходный ответ API (для отладки) |
+| `first_seen_at` | TEXT NOT NULL | |
+| `last_seen_at` | TEXT NOT NULL | Обновляется при каждом прогоне |
+
+Инварианты: `UNIQUE (source, external_id)`; `salary_from <= salary_to`,
+если оба заданы; `published_at` не в будущем (допуск 1 сутки).
+
+### 2.5 `search_profile_vacancies` — связь «профиль ↔ найденная вакансия»
+
+| Колонка | Тип | Описание |
+| --- | --- | --- |
+| `search_profile_id` | INTEGER | FK → `search_profiles.id` |
+| `vacancy_id` | INTEGER | FK → `vacancies.id` |
+| `first_seen_run_id` | INTEGER | FK → `parse_runs.id` |
+| `last_seen_run_id` | INTEGER | FK → `parse_runs.id` |
+| `first_seen_at` | TEXT | |
+
+PK — составной `(search_profile_id, vacancy_id)`.
+
+### 2.6 `matches` — результат отбора
+
+| Колонка | Тип | Описание |
+| --- | --- | --- |
+| `id` | INTEGER PK | |
+| `resume_id` | INTEGER NOT NULL | FK → `resumes.id` |
+| `vacancy_id` | INTEGER NOT NULL | FK → `vacancies.id` |
+| `score` | INTEGER NOT NULL | 0–100 |
+| `reasons` | TEXT (JSON) | Массив `{ code, weight, passed, detail }` |
+| `status` | TEXT NOT NULL DEFAULT `new` | `new` / `approved` / `rejected` / `postponed` / `applied` |
+| `computed_at` | TEXT NOT NULL | |
+| `updated_at` | TEXT NOT NULL | |
+
+Инвариант: `UNIQUE (resume_id, vacancy_id)`, `score BETWEEN 0 AND 100`.
+
+### 2.7 `match_decisions` — журнал решений пользователя
+
+| Колонка | Тип | Описание |
+| --- | --- | --- |
+| `id` | INTEGER PK | |
+| `match_id` | INTEGER NOT NULL | FK → `matches.id` ON DELETE CASCADE |
+| `decision` | TEXT NOT NULL | `approved` / `rejected` / `postponed` / `applied` |
+| `comment` | TEXT | Причина/заметка |
+| `created_at` | TEXT NOT NULL | |
+
+Журнал только дополняется — записи не изменяются.
+
+### 2.8 `parse_runs` — прогоны сбора
+
+| Колонка | Тип | Описание |
+| --- | --- | --- |
+| `id` | INTEGER PK | |
+| `search_profile_id` | INTEGER NULL | FK → `search_profiles.id` (NULL — полный прогон) |
+| `status` | TEXT NOT NULL | `queued` / `running` / `succeeded` / `partial` / `failed` / `cancelled` |
+| `trigger` | TEXT NOT NULL | `manual` / `cron` / `cli` |
+| `started_at` | TEXT | |
+| `finished_at` | TEXT | |
+| `stats` | TEXT (JSON) | `{ requests, pages, inserted, updated, skipped, errors }` |
+| `error_message` | TEXT | |
+| `artifact_path` | TEXT | Путь в `data/artifacts/<runId>` |
+
+### 2.9 `settings` — настройки приложения
+
+| Колонка | Тип | Описание |
+| --- | --- | --- |
+| `key` | TEXT PK | Например, `matching.minScore` |
+| `value` | TEXT (JSON) | Значение |
+| `updated_at` | TEXT | |
+
+Секреты (токены) в `settings` не хранятся — только в `.env`.
+
+---
+
+## 3. Индексы
+
+Обязательные (создаются в миграции):
+
+```sql
+CREATE UNIQUE INDEX ux_vacancies_source_external ON vacancies (source, external_id);
+CREATE INDEX ix_vacancies_published_at ON vacancies (published_at DESC);
+CREATE INDEX ix_vacancies_area ON vacancies (area_external_id);
+CREATE INDEX ix_matches_score ON matches (score DESC);
+CREATE INDEX ix_matches_status ON matches (status);
+CREATE INDEX ix_parse_runs_started_at ON parse_runs (started_at DESC);
+CREATE INDEX ix_spv_vacancy ON search_profile_vacancies (vacancy_id);
+```
+
+Правило: индекс добавляется вместе с запросом, который его требует, и с объяснением
+в комментарии миграции.
+
+---
+
+## 4. Правила миграций
+
+1. Миграции генерируются `npm run db:generate` из `server/src/db/schema.ts`,
+   лежат в `server/src/db/migrations/`, применяются `npm run db:migrate`.
+2. **Применённую миграцию нельзя редактировать.** Ошибка исправляется новой миграцией.
+3. Каждая миграция атомарна и имеет осмысленное имя (`0003_add_matches_reasons`).
+4. Деструктивные изменения (удаление колонки/таблицы, смена типа) требуют:
+   шаг 1 — добавить новое, шаг 2 — перенести данные, шаг 3 — удалить старое
+   отдельной миграцией; и упоминания в отчёте.
+5. Перед применением рискованной миграции — копия файла БД в `data/backups/`.
+6. Миграции не содержат данных, зависящих от окружения (никаких абсолютных путей, id).
+7. Сиды (`server/src/db/seed/`) отделены от миграций и запускаются вручную.
+
+---
+
+## 5. Правила запросов
+
+- Запрещён `SELECT *` в коде приложения (кроме отладочных скриптов): перечисляйте колонки.
+- Пагинация — keyset (`WHERE published_at < :cursor ORDER BY published_at DESC LIMIT :n`)
+  для больших выборок; `OFFSET` допустим только до 10 000 строк.
+- Транзакции — через `db.transaction()`; пакетные вставки — пачками не более 500 строк.
+- Даты сравниваются строками ISO-8601 — это корректно при едином формате.
+- Все запросы живут в `server/src/db/repositories/`; SQL в роутах и сервисах запрещён.

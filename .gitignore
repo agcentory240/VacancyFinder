@@ -1,0 +1,31 @@
+# Зависимости и артефакты сборки
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Переменные окружения и секреты
+.env
+.env.*
+!.env.example
+
+# База данных SQLite
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+data/
+
+# Логи
+*.log
+npm-debug.log*
+
+# Состояние авторизации Playwright (персональные данные)
+storageState.json
+playwright/.auth/
+
+# ОС и редакторы
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
