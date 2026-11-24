@@ -18,9 +18,10 @@
 | Сборка | Vite |
 | Язык | TypeScript (strict) |
 | Роутинг | React Router |
+| Глобальное состояние | Redux Toolkit + react-redux |
 | Данные с сервера | TanStack Query |
 | Формы | react-hook-form + zod-резолвер |
-| Стили | Tailwind CSS, UI-примитивы Radix |
+| Стили | Tailwind CSS 4 (`@tailwindcss/vite`), UI-примитивы shadcn/ui (Radix) |
 | Тесты | Vitest + Testing Library |
 
 ## 3. Структура
@@ -82,8 +83,8 @@ panel/src/
 | `npm run lint -w panel` | ESLint |
 | `npm test -w panel` | Vitest |
 
-Прокси `/api` на `http://localhost:3000` настраивается в `panel/vite.config.ts`,
-жёсткие абсолютные URL в коде запрещены.
+Прокси `/api` на `http://localhost:4999` (порт API-сервера) настраивается
+в `panel/vite.config.ts`, жёсткие абсолютные URL в коде запрещены.
 
 ## 7. Definition of Done (фронтенд)
 
