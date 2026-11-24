@@ -12,6 +12,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@radix-ui/react-menubar": "^1.2.1",
     "@radix-ui/react-slot": "^1.5.0",
     "@reduxjs/toolkit": "^2.15.0",
     "@vacancyfinder/shared": "*",
