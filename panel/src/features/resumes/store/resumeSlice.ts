@@ -2,6 +2,8 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import type {
   ResumeArchiveInput,
   ResumeCreateInput,
+  ResumeLanguage,
+  ResumeLanguagesReplaceInput,
   ResumeListItem,
   ResumeListQuery,
   ResumeUpdateInput,
@@ -34,6 +36,15 @@ export interface ResumeState {
   /** Идёт смена статуса архива. */
   isArchiving: boolean;
   archiveError: string | null;
+  /** Языки текущего резюме. */
+  languages: ResumeLanguage[];
+  /** ID резюме, к которому относятся загруженные языки. */
+  languagesResumeId: number | null;
+  languagesStatus: ResumeListStatus;
+  languagesError: string | null;
+  /** Идёт сохранение списка языков. */
+  isSavingLanguages: boolean;
+  saveLanguagesError: string | null;
 }
 
 const initialState: ResumeState = {
@@ -52,6 +63,12 @@ const initialState: ResumeState = {
   profileError: null,
   isArchiving: false,
   archiveError: null,
+  languages: [],
+  languagesResumeId: null,
+  languagesStatus: 'idle',
+  languagesError: null,
+  isSavingLanguages: false,
+  saveLanguagesError: null,
 };
 
 export const fetchResumes = createAsyncThunk<
@@ -138,6 +155,50 @@ export const updateResumeArchive = createAsyncThunk<
   }
 });
 
+export const fetchResumeLanguages = createAsyncThunk<
+  { resumeId: number; items: ResumeLanguage[] },
+  number,
+  { rejectValue: string }
+>('resumes/fetchLanguages', async (resumeId, { rejectWithValue }) => {
+  try {
+    return { resumeId, items: await resumeService.getLanguages(resumeId) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось загрузить языки резюме',
+    );
+  }
+});
+
+export const saveResumeLanguages = createAsyncThunk<
+  { resumeId: number; items: ResumeLanguage[] },
+  { id: number; input: ResumeLanguagesReplaceInput },
+  { rejectValue: string }
+>('resumes/saveLanguages', async ({ id, input }, { rejectWithValue }) => {
+  try {
+    return { resumeId: id, items: await resumeService.replaceLanguages(id, input) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось сохранить языки',
+    );
+  }
+});
+
+export const deleteResumeLanguages = createAsyncThunk<
+  { resumeId: number; removed: number },
+  number,
+  { rejectValue: string }
+>('resumes/deleteLanguages', async (resumeId, { rejectWithValue }) => {
+  try {
+    const response = await resumeService.deleteAllLanguages(resumeId);
+
+    return { resumeId, removed: response.removed };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось удалить языки',
+    );
+  }
+});
+
 const resumeSlice = createSlice({
   name: 'resumes',
   initialState,
@@ -158,6 +219,11 @@ const resumeSlice = createSlice({
     /** Сбрасывает ошибку смены статуса архива. */
     clearArchiveError(state) {
       state.archiveError = null;
+    },
+    /** Сбрасывает ошибку сохранения языков. */
+    clearLanguagesError(state) {
+      state.languagesError = null;
+      state.saveLanguagesError = null;
     },
   },
   extraReducers: (builder) => {
@@ -255,10 +321,56 @@ const resumeSlice = createSlice({
       .addCase(updateResumeArchive.rejected, (state, action) => {
         state.isArchiving = false;
         state.archiveError = action.payload ?? 'Не удалось изменить статус архива';
+      })
+      .addCase(fetchResumeLanguages.pending, (state) => {
+        state.languagesStatus = 'loading';
+        state.languagesError = null;
+      })
+      .addCase(fetchResumeLanguages.fulfilled, (state, action) => {
+        state.languagesStatus = 'succeeded';
+        state.languagesResumeId = action.payload.resumeId;
+        state.languages = action.payload.items;
+      })
+      .addCase(fetchResumeLanguages.rejected, (state, action) => {
+        state.languagesStatus = 'failed';
+        state.languages = [];
+        state.languagesError = action.payload ?? 'Не удалось загрузить языки резюме';
+      })
+      .addCase(saveResumeLanguages.pending, (state) => {
+        state.isSavingLanguages = true;
+        state.saveLanguagesError = null;
+      })
+      .addCase(saveResumeLanguages.fulfilled, (state, action) => {
+        state.isSavingLanguages = false;
+        state.languagesStatus = 'succeeded';
+        state.languagesResumeId = action.payload.resumeId;
+        state.languages = action.payload.items;
+      })
+      .addCase(saveResumeLanguages.rejected, (state, action) => {
+        state.isSavingLanguages = false;
+        state.saveLanguagesError = action.payload ?? 'Не удалось сохранить языки';
+      })
+      .addCase(deleteResumeLanguages.pending, (state) => {
+        state.isSavingLanguages = true;
+        state.saveLanguagesError = null;
+      })
+      .addCase(deleteResumeLanguages.fulfilled, (state, action) => {
+        state.isSavingLanguages = false;
+        state.languagesResumeId = action.payload.resumeId;
+        state.languages = [];
+      })
+      .addCase(deleteResumeLanguages.rejected, (state, action) => {
+        state.isSavingLanguages = false;
+        state.saveLanguagesError = action.payload ?? 'Не удалось удалить языки';
       });
   },
 });
 
-export const { setShowArchive, clearUpdateError, clearProfileError, clearArchiveError } =
-  resumeSlice.actions;
+export const {
+  setShowArchive,
+  clearUpdateError,
+  clearProfileError,
+  clearArchiveError,
+  clearLanguagesError,
+} = resumeSlice.actions;
 export const resumeReducer = resumeSlice.reducer;

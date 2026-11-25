@@ -2,6 +2,9 @@
 import type {
   ResumeArchiveInput,
   ResumeCreateInput,
+  ResumeLanguage,
+  ResumeLanguageInput,
+  ResumeLanguagesReplaceInput,
   ResumeListItem,
   ResumeListQuery,
   ResumeUpdateInput,
@@ -78,6 +81,43 @@ export const resumeService = {
   setArchive(id: number, input: ResumeArchiveInput): Promise<ResumeListItem> {
     return request<ResumeListItem>(`/resume/${id}`, {
       method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Загружает языки резюме. */
+  getLanguages(id: number): Promise<ResumeLanguage[]> {
+    return request<ResumeLanguage[]>(`/resume/${id}/languages`);
+  },
+
+  /** Добавляет язык к резюме. */
+  addLanguage(id: number, input: ResumeLanguageInput): Promise<ResumeLanguage> {
+    return request<ResumeLanguage>(`/resume/${id}/languages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Удаляет один язык резюме. */
+  deleteLanguage(id: number, languageId: number): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/resume/${id}/languages/${languageId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Удаляет все языки резюме. */
+  deleteAllLanguages(id: number): Promise<{ ok: true; removed: number }> {
+    return request<{ ok: true; removed: number }>(`/resume/${id}/languages`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Заменяет список языков резюме целиком. */
+  replaceLanguages(id: number, input: ResumeLanguagesReplaceInput): Promise<ResumeLanguage[]> {
+    return request<ResumeLanguage[]>(`/resume/${id}/languages`, {
+      method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });

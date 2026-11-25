@@ -65,3 +65,70 @@ export interface ResumeArchiveInput {
   /** true — в архив, false — вернуть из архива. */
   archive: boolean;
 }
+
+/** Уровень владения языком (шкала CEFR + «родной») с пояснением для интерфейса. */
+export const RESUME_LANGUAGE_LEVELS = [
+  {
+    code: 'A1',
+    label: 'A1 — Начальный',
+    description: 'Понимаю и использую знакомые повседневные выражения и простые фразы.',
+  },
+  {
+    code: 'A2',
+    label: 'A2 — Элементарный',
+    description: 'Общаюсь в простых бытовых ситуациях, объясняюсь короткими фразами.',
+  },
+  {
+    code: 'B1',
+    label: 'B1 — Средний',
+    description: 'Поддерживаю разговор на знакомые темы, описываю опыт и планы.',
+  },
+  {
+    code: 'B2',
+    label: 'B2 — Выше среднего',
+    description: 'Свободно общаюсь на рабочие темы, понимаю сложные тексты.',
+  },
+  {
+    code: 'C1',
+    label: 'C1 — Продвинутый',
+    description: 'Говорю бегло и спонтанно, использую язык в работе и обучении.',
+  },
+  {
+    code: 'C2',
+    label: 'C2 — Свободное владение',
+    description: 'Понимаю практически всё, выражаю мысли точно и свободно.',
+  },
+  {
+    code: 'NATIVE',
+    label: 'Родной язык',
+    description: 'Язык, на котором говорю с рождения или владею на уровне носителя.',
+  },
+] as const;
+
+/** Код уровня владения языком. */
+export type ResumeLanguageLevel = (typeof RESUME_LANGUAGE_LEVELS)[number]['code'];
+
+/** Язык резюме — элемент ответа `GET /resume/:id/languages`. */
+export interface ResumeLanguage {
+  id: number;
+  resumeId: number;
+  /** Название языка («Английский»). */
+  language: string;
+  level: ResumeLanguageLevel;
+}
+
+/** Тело запроса `POST /resume/:id/languages` — добавление языка. */
+export interface ResumeLanguageInput {
+  language: string;
+  level: ResumeLanguageLevel;
+}
+
+/** Тело запроса `PUT /resume/:id/languages` — замена списка языков целиком. */
+export interface ResumeLanguagesReplaceInput {
+  languages: ResumeLanguageInput[];
+}
+
+/** Проверяет, что значение — допустимый уровень CEFR. */
+export function isResumeLanguageLevel(value: unknown): value is ResumeLanguageLevel {
+  return RESUME_LANGUAGE_LEVELS.some((level) => level.code === value);
+}

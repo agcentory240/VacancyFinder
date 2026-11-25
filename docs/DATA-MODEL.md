@@ -27,6 +27,7 @@
 
 ```mermaid
 erDiagram
+    resume ||--o{ resume_languages : "языки"
     resumes ||--|| resume_profiles : "профиль"
     resumes ||--o{ matches : ""
     search_profiles ||--o{ parse_runs : "запускает"
@@ -118,6 +119,39 @@ erDiagram
 
 При переходе к целевой модели `resumes`/`resume_profiles` таблица `resume` расширяется
 новыми миграциями (переименование и перенос данных — отдельными шагами).
+
+#### 2.1.2 `resume_languages` — языки резюме (реализовано)
+
+Миграции `server/src/db/migrations/0003_create_resume_languages.sql`,
+`0004_add_native_language_level.sql` (добавлен уровень `NATIVE`; таблица пересоздана,
+так как SQLite не меняет CHECK через `ALTER`).
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `resume_id` | INTEGER | NOT NULL, FK → `resume.id` ON DELETE CASCADE | Резюме-владелец |
+| `language` | TEXT | NOT NULL | Название языка («Английский») |
+| `level` | TEXT | NOT NULL, CHECK IN (`A1`, `A2`, `B1`, `B2`, `C1`, `C2`, `NATIVE`) | Уровень по CEFR или «родной язык» |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+
+Инварианты: `UNIQUE (resume_id, language)` — один язык в резюме только один раз
+(повторное добавление обновляет уровень); индекс `ix_resume_languages_resume (resume_id)`.
+
+Расшифровка уровней хранится не в БД, а в контракте `shared/` —
+`RESUME_LANGUAGE_LEVELS` (код, подпись, описание для интерфейса). В БД только код.
+
+API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| GET | `/resume/:resume_id/languages` | Список языков резюме |
+| POST | `/resume/:resume_id/languages` | Добавить язык `{ language, level }`, upsert по языку |
+| PUT | `/resume/:resume_id/languages` | Заменить список целиком `{ languages: [...] }` (транзакция) |
+| DELETE | `/resume/:resume_id/languages` | Удалить все языки, ответ `{ ok: true, removed }` |
+| DELETE | `/resume/:resume_id/languages/:language_id` | Удалить один язык |
+
+Элемент ответа: `{ id, resumeId, language, level }`. Ошибки: `400` — неверный уровень/пустой
+язык/дубликат языка в `PUT`; `404` — нет резюме или языка.
 
 ### 2.2 `resume_profiles` — формализованный профиль резюме
 
@@ -265,6 +299,8 @@ CREATE INDEX ix_matches_score ON matches (score DESC);
 CREATE INDEX ix_matches_status ON matches (status);
 CREATE INDEX ix_parse_runs_started_at ON parse_runs (started_at DESC);
 CREATE INDEX ix_spv_vacancy ON search_profile_vacancies (vacancy_id);
+CREATE UNIQUE INDEX ux_resume_languages_resume_language ON resume_languages (resume_id, language);
+CREATE INDEX ix_resume_languages_resume ON resume_languages (resume_id);
 ```
 
 Правило: индекс добавляется вместе с запросом, который его требует, и с объяснением

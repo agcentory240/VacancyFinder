@@ -1,6 +1,7 @@
 // Точка входа API-сервера (express).
 import express from 'express';
 import { hhBrowserRouter } from './api/routes/hh-browser.routes.js';
+import { resumeLanguagesRouter } from './api/routes/resume-languages.routes.js';
 import { resumesRouter } from './api/routes/resumes.routes.js';
 import { migrate } from './db/migrate.js';
 
@@ -28,6 +29,7 @@ app.get('/', (_req, res) => {
 });
 
 app.use(resumesRouter);
+app.use(resumeLanguagesRouter);
 app.use(hhBrowserRouter);
 
 const applied = migrate();
