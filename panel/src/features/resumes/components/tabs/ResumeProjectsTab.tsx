@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/shared/ui/dialog';
 import { Input } from '@/shared/ui/input';
+import { Markdown } from '@/shared/ui/markdown';
 import { cn } from '@/lib/utils';
 
 import {
@@ -275,7 +276,7 @@ export function ResumeProjectsTab() {
                     </Button>
                   </div>
                 </div>
-                <p className="mt-1 whitespace-pre-line">{item.description}</p>
+                <Markdown className="mt-1">{item.description}</Markdown>
                 {item.url ? (
                   <p className="mt-1 break-all">
                     <a
