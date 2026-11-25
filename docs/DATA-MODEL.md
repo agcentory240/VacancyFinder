@@ -63,6 +63,8 @@ erDiagram
 | `archive` | INTEGER | NOT NULL DEFAULT 0, CHECK IN (0, 1) | Признак архива, в API — `boolean` |
 
 API: `GET /resume` → `[{ id, name, archive }]`, сортировка по `id DESC`.
+Параметр `with_archive=true` (или `1`) возвращает и активные, и архивные записи;
+без него — только активные (`archive = 0`).
 `POST /resume` с телом `{ name: string }` → `201` и созданная запись `{ id, name, archive }`;
 `name` обрезается по краям, пустое значение даёт `400` с телом `{ ok: false, error }`.
 При переходе к целевой модели `resumes`/`resume_profiles` таблица `resume` расширяется

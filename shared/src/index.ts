@@ -7,6 +7,12 @@ export interface ResumeListItem {
   archive: boolean;
 }
 
+/** Параметры запроса `GET /resume`. */
+export interface ResumeListQuery {
+  /** true — вернуть и активные, и архивные резюме; false/не задано — только активные. */
+  withArchive?: boolean;
+}
+
 /** Тело запроса `POST /resume` — создание резюме. */
 export interface ResumeCreateInput {
   name: string;

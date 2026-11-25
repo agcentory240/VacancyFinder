@@ -21,10 +21,17 @@ function toListItem(row: ResumeRow): ResumeListItem {
   };
 }
 
-export function listResumes(): ResumeListItem[] {
-  const rows = getDb()
-    .prepare('SELECT id, name, archive FROM resume ORDER BY id DESC')
-    .all() as unknown as ResumeRow[];
+export interface ListResumesOptions {
+  /** true — вернуть активные и архивные; false/не задано — только активные. */
+  withArchive?: boolean;
+}
+
+export function listResumes(options: ListResumesOptions = {}): ResumeListItem[] {
+  const sql = options.withArchive
+    ? 'SELECT id, name, archive FROM resume ORDER BY id DESC'
+    : 'SELECT id, name, archive FROM resume WHERE archive = 0 ORDER BY id DESC';
+
+  const rows = getDb().prepare(sql).all() as unknown as ResumeRow[];
 
   return rows.map(toListItem);
 }

@@ -1,5 +1,5 @@
 // Сервис резюме: сетевые вызовы без состояния и без Redux.
-import type { ResumeCreateInput, ResumeListItem } from '@shared';
+import type { ResumeCreateInput, ResumeListItem, ResumeListQuery } from '@shared';
 
 import { API_URL } from '@/lib/config';
 
@@ -30,8 +30,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const resumeService = {
   /** Загружает список резюме с сервера. */
-  getList(): Promise<ResumeListItem[]> {
-    return request<ResumeListItem[]>('/resume');
+  getList(query?: ResumeListQuery): Promise<ResumeListItem[]> {
+    const search = query?.withArchive ? '?with_archive=true' : '';
+
+    return request<ResumeListItem[]>(`/resume${search}`);
   },
 
   /** Создаёт резюме и возвращает сохранённую запись. */

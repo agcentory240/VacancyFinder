@@ -27,9 +27,12 @@ app.get('/', (_req, res) => {
   res.json(true);
 });
 
-app.get('/resume', (_req, res) => {
+app.get('/resume', (req, res) => {
   try {
-    res.json(listResumes());
+    const raw = req.query.with_archive;
+    const withArchive = raw === 'true' || raw === '1';
+
+    res.json(listResumes({ withArchive }));
   } catch (error) {
     res.status(500).json({
       ok: false,

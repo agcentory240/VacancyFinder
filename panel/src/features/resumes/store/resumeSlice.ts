@@ -1,5 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import type { ResumeCreateInput, ResumeListItem } from '@shared';
+import type { ResumeCreateInput, ResumeListItem, ResumeListQuery } from '@shared';
+
+import { localStorageService, storageKeys } from '@/shared/lib/local-storage';
 
 import { resumeService } from '../api/resume.service';
 
@@ -11,6 +13,8 @@ export interface ResumeState {
   error: string | null;
   isCreating: boolean;
   createError: string | null;
+  /** Показывать архивные резюме. Состояние сохраняется в localStorage. */
+  showArchive: boolean;
 }
 
 const initialState: ResumeState = {
@@ -19,20 +23,22 @@ const initialState: ResumeState = {
   error: null,
   isCreating: false,
   createError: null,
+  showArchive: localStorageService.getBoolean(storageKeys.resumesShowArchive),
 };
 
-export const fetchResumes = createAsyncThunk<ResumeListItem[], void, { rejectValue: string }>(
-  'resumes/fetchList',
-  async (_, { rejectWithValue }) => {
-    try {
-      return await resumeService.getList();
-    } catch (error) {
-      return rejectWithValue(
-        error instanceof Error ? error.message : 'Не удалось загрузить список резюме',
-      );
-    }
-  },
-);
+export const fetchResumes = createAsyncThunk<
+  ResumeListItem[],
+  ResumeListQuery | undefined,
+  { rejectValue: string }
+>('resumes/fetchList', async (query, { rejectWithValue }) => {
+  try {
+    return await resumeService.getList(query);
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось загрузить список резюме',
+    );
+  }
+});
 
 export const createResume = createAsyncThunk<
   ResumeListItem,
@@ -51,7 +57,13 @@ export const createResume = createAsyncThunk<
 const resumeSlice = createSlice({
   name: 'resumes',
   initialState,
-  reducers: {},
+  reducers: {
+    /** Меняет флаг показа архивных и сохраняет его в localStorage. */
+    setShowArchive(state, action: { payload: boolean }) {
+      state.showArchive = action.payload;
+      localStorageService.setBoolean(storageKeys.resumesShowArchive, action.payload);
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchResumes.pending, (state) => {
@@ -81,4 +93,5 @@ const resumeSlice = createSlice({
   },
 });
 
+export const { setShowArchive } = resumeSlice.actions;
 export const resumeReducer = resumeSlice.reducer;
