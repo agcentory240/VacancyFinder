@@ -8,6 +8,9 @@ import type {
   ResumeEducation,
   ResumeEducationInput,
   ResumeEducationsReplaceInput,
+  ResumeExperience,
+  ResumeExperienceInput,
+  ResumeExperiencesReplaceInput,
   ResumeLanguage,
   ResumeLanguageInput,
   ResumeLanguagesReplaceInput,
@@ -240,6 +243,46 @@ export const resumeService = {
   /** Заменяет список проектов резюме целиком. */
   replaceProjects(id: number, input: ResumeProjectsReplaceInput): Promise<ResumeProject[]> {
     return request<ResumeProject[]>(`/resume/${id}/projects`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Загружает опыт работы резюме (отсортирован по позиции). */
+  getExperiences(id: number): Promise<ResumeExperience[]> {
+    return request<ResumeExperience[]>(`/resume/${id}/experiences`);
+  },
+
+  /** Добавляет запись об опыте работы. */
+  addExperience(id: number, input: ResumeExperienceInput): Promise<ResumeExperience> {
+    return request<ResumeExperience>(`/resume/${id}/experiences`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Удаляет одну запись об опыте работы. */
+  deleteExperience(id: number, experienceId: number): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/resume/${id}/experiences/${experienceId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Удаляет весь опыт работы резюме. */
+  deleteAllExperiences(id: number): Promise<{ ok: true; removed: number }> {
+    return request<{ ok: true; removed: number }>(`/resume/${id}/experiences`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Заменяет список опыта работы резюме целиком. */
+  replaceExperiences(
+    id: number,
+    input: ResumeExperiencesReplaceInput,
+  ): Promise<ResumeExperience[]> {
+    return request<ResumeExperience[]>(`/resume/${id}/experiences`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),

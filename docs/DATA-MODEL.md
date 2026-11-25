@@ -31,6 +31,7 @@ erDiagram
     resume ||--o{ resume_educations : "образование"
     resume ||--o{ resume_courses : "курсы"
     resume ||--o{ resume_projects : "проекты"
+    resume ||--o{ resume_experiences : "опыт работы"
     resume ||--o{ resume_skills : "навыки"
     resumes ||--|| resume_profiles : "профиль"
     resumes ||--o{ matches : ""
@@ -260,7 +261,48 @@ API:
 Ошибки: `400` — пустое название или описание, не-строка в необязательных полях,
 превышение длины; `404` — нет резюме или проекта.
 
-#### 2.1.6 `resume_skills` — навыки резюме (реализовано)
+#### 2.1.6 `resume_experiences` — опыт работы резюме (реализовано)
+
+Миграция `server/src/db/migrations/0010_create_resume_experiences.sql`.
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `resume_id` | INTEGER | NOT NULL, FK → `resume.id` ON DELETE CASCADE | Резюме-владелец |
+| `position` | INTEGER | NOT NULL, CHECK ≥ 1 | Порядковый номер позиции; список всегда сортируется по нему |
+| `company` | TEXT | NOT NULL | Компания (обязательно) |
+| `title` | TEXT | NOT NULL | Должность или профессия (обязательно) |
+| `start_month` | INTEGER | NOT NULL, CHECK 1..12 | Месяц начала работы |
+| `start_year` | INTEGER | NOT NULL, CHECK 1900..2100 | Год начала работы |
+| `end_month` | INTEGER | NULL, CHECK 1..12 | Месяц окончания (необязательно) |
+| `end_year` | INTEGER | NULL, CHECK 1900..2100 | Год окончания (необязательно) |
+| `responsibilities` | TEXT | NOT NULL | Обязанности (обязательно) |
+| `achievements` | TEXT | NULL | Достижения |
+| `ai_description` | TEXT | NULL | Дополнительная информация для ИИ: учитывается только при генерации сопроводительных писем, в интерфейсе не выводится |
+| `stack` | TEXT | NULL | Использованный стек |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+
+Инварианты: уникальности нет — у резюме может быть несколько мест работы;
+индекс `ix_resume_experiences_resume (resume_id, position)`; чтение всегда
+упорядочено `position ASC, id ASC`. Ограничения длины (валидация API): компания
+и должность — 200 символов, обязанности/достижения/стек — 5000, `aiDescription` — 20000;
+не более 100 записей в резюме при замене списка целиком.
+
+API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| GET | `/resume/:resume_id/experiences` | Список опыта работы (отсортирован по позиции) |
+| POST | `/resume/:resume_id/experiences` | Добавить запись `{ position, company, title, startMonth, startYear, responsibilities, endMonth?, endYear?, achievements?, aiDescription?, stack? }` |
+| PUT | `/resume/:resume_id/experiences` | Заменить список целиком `{ experiences: [...] }` (транзакция) |
+| DELETE | `/resume/:resume_id/experiences` | Удалить весь опыт, ответ `{ ok: true, removed }` |
+| DELETE | `/resume/:resume_id/experiences/:experience_id` | Удалить одну запись |
+
+Элемент ответа: `{ id, resumeId, position, company, title, startMonth, startYear, endMonth, endYear, responsibilities, achievements, aiDescription, stack }`.
+Ошибки: `400` — позиция не целое ≥ 1, пустые обязательные поля, месяц вне `1..12`,
+год вне `1900..2100`, превышение длины; `404` — нет резюме или записи.
+
+#### 2.1.7 `resume_skills` — навыки резюме (реализовано)
 
 Миграция `server/src/db/migrations/0007_create_resume_skills.sql`.
 

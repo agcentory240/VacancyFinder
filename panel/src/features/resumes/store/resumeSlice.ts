@@ -6,6 +6,8 @@ import type {
   ResumeCreateInput,
   ResumeEducation,
   ResumeEducationsReplaceInput,
+  ResumeExperience,
+  ResumeExperiencesReplaceInput,
   ResumeLanguage,
   ResumeLanguagesReplaceInput,
   ResumeListItem,
@@ -71,6 +73,15 @@ export interface ResumeState {
   /** Идёт сохранение списка курсов. */
   isSavingCourses: boolean;
   saveCoursesError: string | null;
+  /** Опыт работы текущего резюме. */
+  experiences: ResumeExperience[];
+  /** ID резюме, к которому относится загруженный опыт работы. */
+  experiencesResumeId: number | null;
+  experiencesStatus: ResumeListStatus;
+  experiencesError: string | null;
+  /** Идёт сохранение списка опыта работы. */
+  isSavingExperiences: boolean;
+  saveExperiencesError: string | null;
   /** Проекты текущего резюме. */
   projects: ResumeProject[];
   /** ID резюме, к которому относятся загруженные проекты. */
@@ -127,6 +138,12 @@ const initialState: ResumeState = {
   coursesError: null,
   isSavingCourses: false,
   saveCoursesError: null,
+  experiences: [],
+  experiencesResumeId: null,
+  experiencesStatus: 'idle',
+  experiencesError: null,
+  isSavingExperiences: false,
+  saveExperiencesError: null,
   projects: [],
   projectsResumeId: null,
   projectsStatus: 'idle',
@@ -358,6 +375,50 @@ export const deleteResumeCourses = createAsyncThunk<
   }
 });
 
+export const fetchResumeExperiences = createAsyncThunk<
+  { resumeId: number; items: ResumeExperience[] },
+  number,
+  { rejectValue: string }
+>('resumes/fetchExperiences', async (resumeId, { rejectWithValue }) => {
+  try {
+    return { resumeId, items: await resumeService.getExperiences(resumeId) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось загрузить опыт работы',
+    );
+  }
+});
+
+export const saveResumeExperiences = createAsyncThunk<
+  { resumeId: number; items: ResumeExperience[] },
+  { id: number; input: ResumeExperiencesReplaceInput },
+  { rejectValue: string }
+>('resumes/saveExperiences', async ({ id, input }, { rejectWithValue }) => {
+  try {
+    return { resumeId: id, items: await resumeService.replaceExperiences(id, input) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось сохранить опыт работы',
+    );
+  }
+});
+
+export const deleteResumeExperiences = createAsyncThunk<
+  { resumeId: number; removed: number },
+  number,
+  { rejectValue: string }
+>('resumes/deleteExperiences', async (resumeId, { rejectWithValue }) => {
+  try {
+    const response = await resumeService.deleteAllExperiences(resumeId);
+
+    return { resumeId, removed: response.removed };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось удалить опыт работы',
+    );
+  }
+});
+
 export const fetchResumeProjects = createAsyncThunk<
   { resumeId: number; items: ResumeProject[] },
   number,
@@ -481,6 +542,11 @@ const resumeSlice = createSlice({
     clearCoursesError(state) {
       state.coursesError = null;
       state.saveCoursesError = null;
+    },
+    /** Сбрасывает ошибку сохранения опыта работы. */
+    clearExperiencesError(state) {
+      state.experiencesError = null;
+      state.saveExperiencesError = null;
     },
     /** Сбрасывает ошибку сохранения проектов. */
     clearProjectsError(state) {
@@ -712,6 +778,47 @@ const resumeSlice = createSlice({
         state.isSavingCourses = false;
         state.saveCoursesError = action.payload ?? 'Не удалось удалить курсы';
       })
+      .addCase(fetchResumeExperiences.pending, (state) => {
+        state.experiencesStatus = 'loading';
+        state.experiencesError = null;
+      })
+      .addCase(fetchResumeExperiences.fulfilled, (state, action) => {
+        state.experiencesStatus = 'succeeded';
+        state.experiencesResumeId = action.payload.resumeId;
+        state.experiences = action.payload.items;
+      })
+      .addCase(fetchResumeExperiences.rejected, (state, action) => {
+        state.experiencesStatus = 'failed';
+        state.experiences = [];
+        state.experiencesError = action.payload ?? 'Не удалось загрузить опыт работы';
+      })
+      .addCase(saveResumeExperiences.pending, (state) => {
+        state.isSavingExperiences = true;
+        state.saveExperiencesError = null;
+      })
+      .addCase(saveResumeExperiences.fulfilled, (state, action) => {
+        state.isSavingExperiences = false;
+        state.experiencesStatus = 'succeeded';
+        state.experiencesResumeId = action.payload.resumeId;
+        state.experiences = action.payload.items;
+      })
+      .addCase(saveResumeExperiences.rejected, (state, action) => {
+        state.isSavingExperiences = false;
+        state.saveExperiencesError = action.payload ?? 'Не удалось сохранить опыт работы';
+      })
+      .addCase(deleteResumeExperiences.pending, (state) => {
+        state.isSavingExperiences = true;
+        state.saveExperiencesError = null;
+      })
+      .addCase(deleteResumeExperiences.fulfilled, (state, action) => {
+        state.isSavingExperiences = false;
+        state.experiencesResumeId = action.payload.resumeId;
+        state.experiences = [];
+      })
+      .addCase(deleteResumeExperiences.rejected, (state, action) => {
+        state.isSavingExperiences = false;
+        state.saveExperiencesError = action.payload ?? 'Не удалось удалить опыт работы';
+      })
       .addCase(fetchResumeProjects.pending, (state) => {
         state.projectsStatus = 'loading';
         state.projectsError = null;
@@ -815,6 +922,7 @@ export const {
   clearLanguagesError,
   clearEducationsError,
   clearCoursesError,
+  clearExperiencesError,
   clearProjectsError,
   clearSkillsError,
 } = resumeSlice.actions;

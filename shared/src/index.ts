@@ -240,6 +240,57 @@ export interface ResumeProjectsReplaceInput {
   projects: ResumeProjectInput[];
 }
 
+/** Опыт работы резюме — элемент ответа `GET /resume/:id/experiences`. */
+export interface ResumeExperience {
+  id: number;
+  resumeId: number;
+  /** Порядковый номер позиции (≥ 1). Список всегда сортируется по нему. */
+  position: number;
+  /** Компания (обязательно). */
+  company: string;
+  /** Должность или профессия (обязательно). */
+  title: string;
+  /** Месяц начала работы (1..12). */
+  startMonth: number;
+  /** Год начала работы. */
+  startYear: number;
+  /** Месяц окончания (1..12); null — не указан. */
+  endMonth: number | null;
+  /** Год окончания; null — не указан. */
+  endYear: number | null;
+  /** Обязанности (обязательно). */
+  responsibilities: string;
+  /** Достижения; null — не указаны. */
+  achievements: string | null;
+  /**
+   * Дополнительная информация для ИИ: учитывается при генерации сопроводительных писем.
+   * null — не заполнено; в интерфейсе резюме не выводится.
+   */
+  aiDescription: string | null;
+  /** Стек; null — не указан. */
+  stack: string | null;
+}
+
+/** Тело запроса `POST /resume/:id/experiences` — добавление опыта работы. */
+export interface ResumeExperienceInput {
+  position: number;
+  company: string;
+  title: string;
+  startMonth: number;
+  startYear: number;
+  responsibilities: string;
+  endMonth?: number | null;
+  endYear?: number | null;
+  achievements?: string | null;
+  aiDescription?: string | null;
+  stack?: string | null;
+}
+
+/** Тело запроса `PUT /resume/:id/experiences` — замена списка опыта целиком. */
+export interface ResumeExperiencesReplaceInput {
+  experiences: ResumeExperienceInput[];
+}
+
 /** Навык резюме — элемент ответа `GET /resume/:id/skills`. */
 export interface ResumeSkill {
   id: number;
