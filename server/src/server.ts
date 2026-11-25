@@ -4,6 +4,7 @@ import { hhBrowserRouter } from './api/routes/hh-browser.routes.js';
 import { resumeCoursesRouter } from './api/routes/resume-courses.routes.js';
 import { resumeEducationsRouter } from './api/routes/resume-educations.routes.js';
 import { resumeLanguagesRouter } from './api/routes/resume-languages.routes.js';
+import { resumeProjectsRouter } from './api/routes/resume-projects.routes.js';
 import { resumeSkillsRouter } from './api/routes/resume-skills.routes.js';
 import { resumesRouter } from './api/routes/resumes.routes.js';
 import { migrate } from './db/migrate.js';
@@ -35,6 +36,7 @@ app.use(resumesRouter);
 app.use(resumeLanguagesRouter);
 app.use(resumeEducationsRouter);
 app.use(resumeCoursesRouter);
+app.use(resumeProjectsRouter);
 app.use(resumeSkillsRouter);
 app.use(hhBrowserRouter);
 

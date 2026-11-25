@@ -10,11 +10,12 @@ import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 const tabs = [
   { value: 'main', label: 'Главная', segment: '' },
   { value: 'personal', label: 'Персональные данные', segment: 'personal' },
+  { value: 'experience', label: 'Опыт', segment: 'experience' },
   { value: 'skills', label: 'Навыки', segment: 'skills' },
   { value: 'languages', label: 'Языки', segment: 'languages' },
   { value: 'education', label: 'Образование', segment: 'education' },
   { value: 'courses', label: 'Повышение квалификации', segment: 'courses' },
-  { value: 'experience', label: 'Опыт', segment: 'experience' },
+  { value: 'projects', label: 'Проекты', segment: 'projects' },
   { value: 'stats', label: 'Статистика', segment: 'stats' },
 ] as const;
 

@@ -30,6 +30,7 @@ erDiagram
     resume ||--o{ resume_languages : "языки"
     resume ||--o{ resume_educations : "образование"
     resume ||--o{ resume_courses : "курсы"
+    resume ||--o{ resume_projects : "проекты"
     resume ||--o{ resume_skills : "навыки"
     resumes ||--|| resume_profiles : "профиль"
     resumes ||--o{ matches : ""
@@ -223,7 +224,43 @@ API:
 Ошибки: `400` — пустое название, не-строка в необязательных полях, год вне `1900..2100`;
 `404` — нет резюме или курса.
 
-#### 2.1.5 `resume_skills` — навыки резюме (реализовано)
+#### 2.1.5 `resume_projects` — проекты резюме (реализовано)
+
+Миграции `server/src/db/migrations/0008_create_resume_projects.sql`,
+`0009_add_resume_projects_ai_description.sql` (добавлено поле `ai_description`).
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `resume_id` | INTEGER | NOT NULL, FK → `resume.id` ON DELETE CASCADE | Резюме-владелец |
+| `name` | TEXT | NOT NULL | Название проекта (обязательно) |
+| `url` | TEXT | NULL | Ссылка на проект или репозиторий |
+| `description` | TEXT | NOT NULL | Описание проекта (обязательно) |
+| `stack` | TEXT | NULL | Использованный стек |
+| `role` | TEXT | NULL | Роль в проекте |
+| `ai_description` | TEXT | NULL | Описание проекта для ИИ: README, архитектура, инструкции. Используется только для генерации сопроводительных писем, в интерфейсе не выводится |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+
+Инварианты: уникальности нет — у резюме может быть несколько проектов;
+индекс `ix_resume_projects_resume (resume_id)`. Ограничения длины (валидация API):
+название — 200 символов, ссылка — 2000, описание/стек/роль — 5000,
+`aiDescription` — 20000; не более 100 проектов в резюме при замене списка целиком.
+
+API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| GET | `/resume/:resume_id/projects` | Список проектов резюме |
+| POST | `/resume/:resume_id/projects` | Добавить проект `{ name, description, url?, stack?, role?, aiDescription? }` |
+| PUT | `/resume/:resume_id/projects` | Заменить список целиком `{ projects: [...] }` (транзакция) |
+| DELETE | `/resume/:resume_id/projects` | Удалить все проекты, ответ `{ ok: true, removed }` |
+| DELETE | `/resume/:resume_id/projects/:project_id` | Удалить один проект |
+
+Элемент ответа: `{ id, resumeId, name, url, description, stack, role, aiDescription }`.
+Ошибки: `400` — пустое название или описание, не-строка в необязательных полях,
+превышение длины; `404` — нет резюме или проекта.
+
+#### 2.1.6 `resume_skills` — навыки резюме (реализовано)
 
 Миграция `server/src/db/migrations/0007_create_resume_skills.sql`.
 

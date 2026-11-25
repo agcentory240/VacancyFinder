@@ -204,6 +204,42 @@ export interface ResumeCoursesReplaceInput {
   courses: ResumeCourseInput[];
 }
 
+/** Проект резюме — элемент ответа `GET /resume/:id/projects`. */
+export interface ResumeProject {
+  id: number;
+  resumeId: number;
+  /** Название проекта (обязательно). */
+  name: string;
+  /** Ссылка на проект или репозиторий; null — не указана. */
+  url: string | null;
+  /** Описание проекта (обязательно). */
+  description: string;
+  /** Использованный стек; null — не указан. */
+  stack: string | null;
+  /** Роль в проекте; null — не указана. */
+  role: string | null;
+  /**
+   * Расширенное описание для генерации сопроводительных писем (README, инструкции).
+   * null — не заполнено; в интерфейсе резюме не выводится.
+   */
+  aiDescription: string | null;
+}
+
+/** Тело запроса `POST /resume/:id/projects` — добавление проекта. */
+export interface ResumeProjectInput {
+  name: string;
+  description: string;
+  url?: string | null;
+  stack?: string | null;
+  role?: string | null;
+  aiDescription?: string | null;
+}
+
+/** Тело запроса `PUT /resume/:id/projects` — замена списка проектов целиком. */
+export interface ResumeProjectsReplaceInput {
+  projects: ResumeProjectInput[];
+}
+
 /** Навык резюме — элемент ответа `GET /resume/:id/skills`. */
 export interface ResumeSkill {
   id: number;

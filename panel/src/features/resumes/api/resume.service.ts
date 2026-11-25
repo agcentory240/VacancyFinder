@@ -13,6 +13,9 @@ import type {
   ResumeLanguagesReplaceInput,
   ResumeListItem,
   ResumeListQuery,
+  ResumeProject,
+  ResumeProjectInput,
+  ResumeProjectsReplaceInput,
   ResumeSkill,
   ResumeSkillInput,
   ResumeSkillsReplaceInput,
@@ -200,6 +203,43 @@ export const resumeService = {
   /** Заменяет список курсов резюме целиком. */
   replaceCourses(id: number, input: ResumeCoursesReplaceInput): Promise<ResumeCourse[]> {
     return request<ResumeCourse[]>(`/resume/${id}/courses`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Загружает проекты резюме. */
+  getProjects(id: number): Promise<ResumeProject[]> {
+    return request<ResumeProject[]>(`/resume/${id}/projects`);
+  },
+
+  /** Добавляет проект к резюме. */
+  addProject(id: number, input: ResumeProjectInput): Promise<ResumeProject> {
+    return request<ResumeProject>(`/resume/${id}/projects`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Удаляет один проект. */
+  deleteProject(id: number, projectId: number): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/resume/${id}/projects/${projectId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Удаляет все проекты резюме. */
+  deleteAllProjects(id: number): Promise<{ ok: true; removed: number }> {
+    return request<{ ok: true; removed: number }>(`/resume/${id}/projects`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Заменяет список проектов резюме целиком. */
+  replaceProjects(id: number, input: ResumeProjectsReplaceInput): Promise<ResumeProject[]> {
+    return request<ResumeProject[]>(`/resume/${id}/projects`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
