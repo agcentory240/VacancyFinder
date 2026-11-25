@@ -1,28 +1,113 @@
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { fetchResumeById } from '@/features/resumes/store/resumeSlice';
 import { Button } from '@/shared/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+
+/** Табы детальной страницы: значение таба и сегмент URL после ID. */
+const tabs = [
+  { value: 'main', label: 'Главная', segment: '' },
+  { value: 'experience', label: 'Опыт', segment: 'experience' },
+  { value: 'stats', label: 'Статистика', segment: 'stats' },
+  { value: 'archive', label: 'Архив', segment: 'archive' },
+] as const;
 
 export function ResumeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const dispatch = useAppDispatch();
+
+  const { detail, detailStatus, detailError } = useAppSelector((state) => state.resumes);
+
+  const resumeId = Number(id);
+
+  useEffect(() => {
+    if (Number.isInteger(resumeId) && resumeId > 0) {
+      void dispatch(fetchResumeById(resumeId));
+    }
+  }, [dispatch, resumeId]);
+
+  const lastSegment = location.pathname.split('/').pop() ?? '';
+  const activeTab = lastSegment === id ? 'main' : lastSegment;
+
+  const handleTabChange = (value: string) => {
+    const tab = tabs.find((item) => item.value === value);
+
+    if (!tab) {
+      return;
+    }
+
+    const base = `/resume/${id}`;
+    navigate(tab.segment ? `${base}/${tab.segment}` : base);
+  };
+
+  const isLoading = detailStatus === 'loading' || detailStatus === 'idle';
+  const resume = detail && detail.id === resumeId ? detail : null;
 
   return (
-    <section className="space-y-6 p-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Редактирование резюме</h1>
-        <p className="text-sm text-muted-foreground">ID: {id}</p>
-      </div>
-      <Button variant="ghost" onClick={() => navigate('/resume/list')}>
-        Назад к списку
-      </Button>
-      <div className="rounded-xl border bg-card p-4 shadow-xs">
-        <p className="text-sm font-medium">Форма редактирования в разработке</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Здесь будут поля резюме: название, грейд, навыки и ожидания.
-        </p>
+    <section className="flex h-full min-h-0 flex-col gap-4 p-6">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Резюме</h1>
+          <span className="text-sm text-muted-foreground">ID: {id}</span>
+          {resume ? <span className="text-sm font-bold">{resume.name}</span> : null}
+        </div>
+
+        <div>
+          <Button variant="ghost" size="sm" onClick={() => navigate('/resume/list')}>
+            Назад к списку
+          </Button>
+        </div>
       </div>
 
+      {isLoading ? (
+        <div className="rounded-xl border bg-card p-4 shadow-xs">
+          <p className="text-sm text-muted-foreground">Загрузка резюме…</p>
+        </div>
+      ) : null}
 
+      {detailStatus === 'failed' ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-card p-4 shadow-xs">
+          <p className="text-sm text-destructive">
+            {detailError ?? 'Не удалось загрузить резюме'}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void dispatch(fetchResumeById(resumeId))}
+          >
+            Повторить
+          </Button>
+        </div>
+      ) : null}
+
+      {resume ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
+          <Tabs
+            value={activeTab}
+            onValueChange={handleTabChange}
+            className="flex min-h-0 flex-1 flex-col gap-0"
+          >
+            <div className="border-b px-4 pt-4">
+              <TabsList>
+                {tabs.map((tab) => (
+                  <TabsTrigger key={tab.value} value={tab.value}>
+                    {tab.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto p-4">
+              <Outlet />
+            </div>
+          </Tabs>
+        </div>
+      ) : null}
     </section>
   );
 }

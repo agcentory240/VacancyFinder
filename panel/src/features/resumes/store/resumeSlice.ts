@@ -15,6 +15,10 @@ export interface ResumeState {
   createError: string | null;
   /** Показывать архивные резюме. Состояние сохраняется в localStorage. */
   showArchive: boolean;
+  /** Детальное резюме текущей страницы. */
+  detail: ResumeListItem | null;
+  detailStatus: ResumeListStatus;
+  detailError: string | null;
 }
 
 const initialState: ResumeState = {
@@ -24,6 +28,9 @@ const initialState: ResumeState = {
   isCreating: false,
   createError: null,
   showArchive: localStorageService.getBoolean(storageKeys.resumesShowArchive),
+  detail: null,
+  detailStatus: 'idle',
+  detailError: null,
 };
 
 export const fetchResumes = createAsyncThunk<
@@ -36,6 +43,20 @@ export const fetchResumes = createAsyncThunk<
   } catch (error) {
     return rejectWithValue(
       error instanceof Error ? error.message : 'Не удалось загрузить список резюме',
+    );
+  }
+});
+
+export const fetchResumeById = createAsyncThunk<
+  ResumeListItem,
+  number,
+  { rejectValue: string }
+>('resumes/fetchById', async (id, { rejectWithValue }) => {
+  try {
+    return await resumeService.getById(id);
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось загрузить резюме',
     );
   }
 });
@@ -77,6 +98,19 @@ const resumeSlice = createSlice({
       .addCase(fetchResumes.rejected, (state, action) => {
         state.status = 'failed';
         state.error = action.payload ?? 'Не удалось загрузить список резюме';
+      })
+      .addCase(fetchResumeById.pending, (state) => {
+        state.detailStatus = 'loading';
+        state.detailError = null;
+      })
+      .addCase(fetchResumeById.fulfilled, (state, action) => {
+        state.detailStatus = 'succeeded';
+        state.detail = action.payload;
+      })
+      .addCase(fetchResumeById.rejected, (state, action) => {
+        state.detailStatus = 'failed';
+        state.detail = null;
+        state.detailError = action.payload ?? 'Не удалось загрузить резюме';
       })
       .addCase(createResume.pending, (state) => {
         state.isCreating = true;

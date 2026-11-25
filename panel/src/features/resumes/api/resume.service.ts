@@ -36,6 +36,11 @@ export const resumeService = {
     return request<ResumeListItem[]>(`/resume${search}`);
   },
 
+  /** Загружает детальное резюме по ID. */
+  getById(id: number): Promise<ResumeListItem> {
+    return request<ResumeListItem>(`/resume/${id}`);
+  },
+
   /** Создаёт резюме и возвращает сохранённую запись. */
   create(input: ResumeCreateInput): Promise<ResumeListItem> {
     return request<ResumeListItem>('/resume', {
