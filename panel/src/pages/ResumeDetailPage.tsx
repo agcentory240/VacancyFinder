@@ -97,7 +97,7 @@ export function ResumeDetailPage() {
             value={activeTab}
             onValueChange={handleTabChange}
             orientation="vertical"
-            className="flex min-h-0 flex-1 flex-row items-start gap-4"
+            className="flex min-h-0 flex-1 flex-row items-stretch gap-4"
           >
             <div className="w-64 shrink-0 rounded-xl border bg-card p-2 shadow-xs">
               <TabsList className="flex h-auto w-full flex-col items-stretch justify-start gap-1 bg-transparent p-0">
