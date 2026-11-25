@@ -56,3 +56,27 @@ export function createResume(name: string): ResumeListItem {
 
   return toListItem(row);
 }
+
+/** Обновляет название резюме. Возвращает null, если записи нет. */
+export function updateResumeName(id: number, name: string): ResumeListItem | null {
+  const result = getDb().prepare('UPDATE resume SET name = ? WHERE id = ?').run(name, id);
+
+  if (result.changes === 0) {
+    return null;
+  }
+
+  return getResumeById(id);
+}
+
+/** Переводит резюме в архив или возвращает из него. Возвращает null, если записи нет. */
+export function setResumeArchive(id: number, archive: boolean): ResumeListItem | null {
+  const result = getDb()
+    .prepare('UPDATE resume SET archive = ? WHERE id = ?')
+    .run(archive ? 1 : 0, id);
+
+  if (result.changes === 0) {
+    return null;
+  }
+
+  return getResumeById(id);
+}

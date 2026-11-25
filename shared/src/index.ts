@@ -17,3 +17,14 @@ export interface ResumeListQuery {
 export interface ResumeCreateInput {
   name: string;
 }
+
+/** Тело запроса `PATCH /resume/:id` — обновление резюме. */
+export interface ResumeUpdateInput {
+  name: string;
+}
+
+/** Тело запроса `PATCH /resume/:id` — отправка резюме в архив или возврат из архива. */
+export interface ResumeArchiveInput {
+  /** true — в архив, false — вернуть из архива. */
+  archive: boolean;
+}

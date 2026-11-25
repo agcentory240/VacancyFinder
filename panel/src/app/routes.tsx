@@ -1,7 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { AppLayout } from './layout/AppLayout';
-import { ResumeArchiveTab } from '@/features/resumes/components/tabs/ResumeArchiveTab';
 import { ResumeExperienceTab } from '@/features/resumes/components/tabs/ResumeExperienceTab';
 import { ResumeMainTab } from '@/features/resumes/components/tabs/ResumeMainTab';
 import { ResumeStatsTab } from '@/features/resumes/components/tabs/ResumeStatsTab';
@@ -24,7 +23,6 @@ export function AppRoutes() {
             <Route index element={<ResumeMainTab />} />
             <Route path="experience" element={<ResumeExperienceTab />} />
             <Route path="stats" element={<ResumeStatsTab />} />
-            <Route path="archive" element={<ResumeArchiveTab />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

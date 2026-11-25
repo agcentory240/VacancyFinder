@@ -11,7 +11,6 @@ const tabs = [
   { value: 'main', label: 'Главная', segment: '' },
   { value: 'experience', label: 'Опыт', segment: 'experience' },
   { value: 'stats', label: 'Статистика', segment: 'stats' },
-  { value: 'archive', label: 'Архив', segment: 'archive' },
 ] as const;
 
 export function ResumeDetailPage() {
@@ -31,7 +30,8 @@ export function ResumeDetailPage() {
   }, [dispatch, resumeId]);
 
   const lastSegment = location.pathname.split('/').pop() ?? '';
-  const activeTab = lastSegment === id ? 'main' : lastSegment;
+  const requestedTab = lastSegment === id ? 'main' : lastSegment;
+  const activeTab = tabs.some((tab) => tab.value === requestedTab) ? requestedTab : 'main';
 
   const handleTabChange = (value: string) => {
     const tab = tabs.find((item) => item.value === value);
@@ -86,13 +86,13 @@ export function ResumeDetailPage() {
       ) : null}
 
       {resume ? (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden ">
           <Tabs
             value={activeTab}
             onValueChange={handleTabChange}
-            className="flex min-h-0 flex-1 flex-col gap-0"
+            className="flex min-h-0 flex-1 flex-col gap-1"
           >
-            <div className="border-b px-4 pt-4">
+            <div className="px-4 pt-1 pb-1 rounded-xl border bg-card shadow-xs">
               <TabsList>
                 {tabs.map((tab) => (
                   <TabsTrigger key={tab.value} value={tab.value}>
@@ -102,7 +102,7 @@ export function ResumeDetailPage() {
               </TabsList>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-auto p-4">
+            <div className="min-h-0 flex-1 overflow-auto p-4 rounded-xl border bg-card shadow-xs">
               <Outlet />
             </div>
           </Tabs>

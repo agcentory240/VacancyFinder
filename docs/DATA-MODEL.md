@@ -67,6 +67,9 @@ API: `GET /resume` → `[{ id, name, archive }]`, сортировка по `id 
 без него — только активные (`archive = 0`).
 `POST /resume` с телом `{ name: string }` → `201` и созданная запись `{ id, name, archive }`;
 `name` обрезается по краям, пустое значение даёт `400` с телом `{ ok: false, error }`.
+`PATCH /resume/:id` с телом `{ name: string }` или `{ archive: boolean }` → `200` и обновлённая
+запись `{ id, name, archive }`; можно передать оба поля сразу. Отсутствующая запись даёт `404`,
+пустое `name` или не-boolean `archive` — `400` с телом `{ ok: false, error }`.
 При переходе к целевой модели `resumes`/`resume_profiles` таблица `resume` расширяется
 новыми миграциями (переименование и перенос данных — отдельными шагами).
 
