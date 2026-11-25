@@ -28,6 +28,9 @@ export interface ResumeState {
   /** Идёт сохранение изменений резюме. */
   isUpdating: boolean;
   updateError: string | null;
+  /** Идёт сохранение персональных данных резюме. */
+  isSavingProfile: boolean;
+  profileError: string | null;
   /** Идёт смена статуса архива. */
   isArchiving: boolean;
   archiveError: string | null;
@@ -45,6 +48,8 @@ const initialState: ResumeState = {
   detailError: null,
   isUpdating: false,
   updateError: null,
+  isSavingProfile: false,
+  profileError: null,
   isArchiving: false,
   archiveError: null,
 };
@@ -105,6 +110,20 @@ export const updateResumeName = createAsyncThunk<
   }
 });
 
+export const updateResumeProfile = createAsyncThunk<
+  ResumeListItem,
+  { id: number; input: ResumeUpdateInput },
+  { rejectValue: string }
+>('resumes/updateProfile', async ({ id, input }, { rejectWithValue }) => {
+  try {
+    return await resumeService.update(id, input);
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось сохранить данные резюме',
+    );
+  }
+});
+
 export const updateResumeArchive = createAsyncThunk<
   ResumeListItem,
   { id: number; input: ResumeArchiveInput },
@@ -131,6 +150,10 @@ const resumeSlice = createSlice({
     /** Сбрасывает ошибку сохранения названия при новой попытке редактирования. */
     clearUpdateError(state) {
       state.updateError = null;
+    },
+    /** Сбрасывает ошибку сохранения персональных данных. */
+    clearProfileError(state) {
+      state.profileError = null;
     },
     /** Сбрасывает ошибку смены статуса архива. */
     clearArchiveError(state) {
@@ -195,6 +218,25 @@ const resumeSlice = createSlice({
         state.isUpdating = false;
         state.updateError = action.payload ?? 'Не удалось сохранить название';
       })
+      .addCase(updateResumeProfile.pending, (state) => {
+        state.isSavingProfile = true;
+        state.profileError = null;
+      })
+      .addCase(updateResumeProfile.fulfilled, (state, action) => {
+        const updated = action.payload;
+
+        state.isSavingProfile = false;
+
+        if (state.detail?.id === updated.id) {
+          state.detail = updated;
+        }
+
+        state.items = state.items.map((item) => (item.id === updated.id ? updated : item));
+      })
+      .addCase(updateResumeProfile.rejected, (state, action) => {
+        state.isSavingProfile = false;
+        state.profileError = action.payload ?? 'Не удалось сохранить данные резюме';
+      })
       .addCase(updateResumeArchive.pending, (state) => {
         state.isArchiving = true;
         state.archiveError = null;
@@ -217,5 +259,6 @@ const resumeSlice = createSlice({
   },
 });
 
-export const { setShowArchive, clearUpdateError, clearArchiveError } = resumeSlice.actions;
+export const { setShowArchive, clearUpdateError, clearProfileError, clearArchiveError } =
+  resumeSlice.actions;
 export const resumeReducer = resumeSlice.reducer;

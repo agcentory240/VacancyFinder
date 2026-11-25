@@ -52,24 +52,70 @@ erDiagram
 
 #### 2.1.1 Фактическая схема (реализовано)
 
-На текущем этапе в БД создана упрощённая таблица `resume` (миграция
-`server/src/db/migrations/0001_create_resume.sql`). Отличается от целевой модели выше:
-другие имя таблицы и состав колонок.
+На текущем этапе в БД создана упрощённая таблица `resume` (миграции
+`server/src/db/migrations/0001_create_resume.sql`,
+`server/src/db/migrations/0002_extend_resume_person_fields.sql`). Отличается от целевой
+модели выше: другие имя таблицы и состав колонок.
 
 | Колонка | Тип | Ограничения | Описание |
 | --- | --- | --- | --- |
 | `id` | INTEGER | PK AUTOINCREMENT | |
 | `name` | TEXT | NOT NULL | Название резюме |
+| `last_name` | TEXT | NOT NULL DEFAULT '' | Фамилия кандидата, обязательна при создании |
+| `first_name` | TEXT | NOT NULL DEFAULT '' | Имя кандидата, обязательно при создании |
+| `middle_name` | TEXT | NULL | Отчество |
+| `city` | TEXT | NULL | Город |
+| `age` | INTEGER | NULL, CHECK 0..120 | Возраст |
+| `contact_whatsapp` | TEXT | NULL | Контакт WhatsApp |
+| `contact_telegram` | TEXT | NULL | Контакт Telegram |
+| `contact_email` | TEXT | NULL | Контакт «Почта» |
+| `contact_phone` | TEXT | NULL | Контакт «Телефон» |
+| `contact_max` | TEXT | NULL | Контакт MAX |
 | `archive` | INTEGER | NOT NULL DEFAULT 0, CHECK IN (0, 1) | Признак архива, в API — `boolean` |
 
-API: `GET /resume` → `[{ id, name, archive }]`, сортировка по `id DESC`.
+`last_name` и `first_name` добавлены как `NOT NULL DEFAULT ''` ради совместимости
+с существующими строками; требование непустых значений обеспечивается валидацией API.
+
+Карточка резюме в API (список и детальный ответ):
+
+```json
+{
+  "id": 1,
+  "name": "Backend Node.js",
+  "lastName": "Иванов",
+  "firstName": "Иван",
+  "middleName": "Иванович",
+  "city": "Москва",
+  "age": 32,
+  "contactWhatsapp": "+7 900 000-00-00",
+  "contactTelegram": "@ivan",
+  "contactEmail": "ivan@example.com",
+  "contactPhone": "+7 900 000-00-01",
+  "contactMax": "ivan_max",
+  "archive": false
+}
+```
+
+`GET /resume` → массив таких карточек, сортировка по `id DESC`.
 Параметр `with_archive=true` (или `1`) возвращает и активные, и архивные записи;
 без него — только активные (`archive = 0`).
-`POST /resume` с телом `{ name: string }` → `201` и созданная запись `{ id, name, archive }`;
-`name` обрезается по краям, пустое значение даёт `400` с телом `{ ok: false, error }`.
-`PATCH /resume/:id` с телом `{ name: string }` или `{ archive: boolean }` → `200` и обновлённая
-запись `{ id, name, archive }`; можно передать оба поля сразу. Отсутствующая запись даёт `404`,
-пустое `name` или не-boolean `archive` — `400` с телом `{ ok: false, error }`.
+`GET /resume/:id` → карточка или `404` `{ ok: false, error }`.
+
+`POST /resume` — создание. Обязательные поля: `name`, `lastName`, `firstName`.
+Опциональные: `middleName`, `city`, `age`, `contactWhatsapp`, `contactTelegram`,
+`contactEmail`, `contactPhone`, `contactMax` — пустая строка сохраняется как `null`,
+`age` — целое число `0..120` или `null`. Текстовые значения обрезаются по краям.
+Ответ `201` и созданная карточка; ошибки валидации — `400` `{ ok: false, error }`.
+
+`PATCH /resume/:id` — частичное обновление. Принимаются любые из полей
+`name`, `lastName`, `firstName`, `middleName`, `city`, `age`, `contactWhatsapp`,
+`contactTelegram`, `contactEmail`, `contactPhone`, `contactMax`, `archive`;
+передаются **только изменённые поля**, отсутствующие не изменяются.
+`lastName` и `firstName` нельзя очистить (пустое значение → `400`); для очистки
+опционального текстового поля передаётся `null` или пустая строка, для `age` — `null`.
+Пустой набор полей, неверные типы, `age` вне `0..120` или не-boolean `archive` дают `400`;
+отсутствующая запись — `404`. Успех — `200` и обновлённая карточка.
+
 При переходе к целевой модели `resumes`/`resume_profiles` таблица `resume` расширяется
 новыми миграциями (переименование и перенос данных — отдельными шагами).
 

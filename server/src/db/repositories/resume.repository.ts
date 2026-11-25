@@ -1,22 +1,70 @@
-// Чтение резюме. SQL только здесь, в роутах — вызов функций репозитория.
+// Чтение и запись резюме. SQL только здесь, в роутах — вызов функций репозитория.
 import { getDb } from '../client.js';
 
+/** Полная карточка резюме (используется и в списке, и в детальном ответе). */
 export interface ResumeListItem {
   id: number;
   name: string;
+  lastName: string;
+  firstName: string;
+  middleName: string | null;
+  city: string | null;
+  age: number | null;
+  contactWhatsapp: string | null;
+  contactTelegram: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  contactMax: string | null;
   archive: boolean;
 }
 
 interface ResumeRow {
   id: number;
   name: string;
+  last_name: string;
+  first_name: string;
+  middle_name: string | null;
+  city: string | null;
+  age: number | null;
+  contact_whatsapp: string | null;
+  contact_telegram: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  contact_max: string | null;
   archive: number;
 }
+
+/** Список колонок для чтения — единый источник для всех SELECT. */
+const RESUME_COLUMNS = [
+  'id',
+  'name',
+  'last_name',
+  'first_name',
+  'middle_name',
+  'city',
+  'age',
+  'contact_whatsapp',
+  'contact_telegram',
+  'contact_email',
+  'contact_phone',
+  'contact_max',
+  'archive',
+].join(', ');
 
 function toListItem(row: ResumeRow): ResumeListItem {
   return {
     id: Number(row.id),
     name: row.name,
+    lastName: row.last_name,
+    firstName: row.first_name,
+    middleName: row.middle_name,
+    city: row.city,
+    age: row.age === null ? null : Number(row.age),
+    contactWhatsapp: row.contact_whatsapp,
+    contactTelegram: row.contact_telegram,
+    contactEmail: row.contact_email,
+    contactPhone: row.contact_phone,
+    contactMax: row.contact_max,
     archive: Number(row.archive) === 1,
   };
 }
@@ -28,8 +76,8 @@ export interface ListResumesOptions {
 
 export function listResumes(options: ListResumesOptions = {}): ResumeListItem[] {
   const sql = options.withArchive
-    ? 'SELECT id, name, archive FROM resume ORDER BY id DESC'
-    : 'SELECT id, name, archive FROM resume WHERE archive = 0 ORDER BY id DESC';
+    ? `SELECT ${RESUME_COLUMNS} FROM resume ORDER BY id DESC`
+    : `SELECT ${RESUME_COLUMNS} FROM resume WHERE archive = 0 ORDER BY id DESC`;
 
   const rows = getDb().prepare(sql).all() as unknown as ResumeRow[];
 
@@ -39,27 +87,110 @@ export function listResumes(options: ListResumesOptions = {}): ResumeListItem[] 
 /** Возвращает резюме по ID или null, если записи нет. */
 export function getResumeById(id: number): ResumeListItem | null {
   const row = getDb()
-    .prepare('SELECT id, name, archive FROM resume WHERE id = ?')
+    .prepare(`SELECT ${RESUME_COLUMNS} FROM resume WHERE id = ?`)
     .get(id) as unknown as ResumeRow | undefined;
 
   return row ? toListItem(row) : null;
 }
 
-/** Создаёт резюме и возвращает сохранённую запись. */
-export function createResume(name: string): ResumeListItem {
-  const result = getDb().prepare('INSERT INTO resume (name) VALUES (?)').run(name);
-  const id = Number(result.lastInsertRowid);
+export interface CreateResumeInput {
+  name: string;
+  lastName: string;
+  firstName: string;
+  middleName?: string | null;
+  city?: string | null;
+  age?: number | null;
+  contactWhatsapp?: string | null;
+  contactTelegram?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  contactMax?: string | null;
+}
 
+/** Создаёт резюме и возвращает сохранённую запись. */
+export function createResume(input: CreateResumeInput): ResumeListItem {
+  const result = getDb()
+    .prepare(
+      `INSERT INTO resume (
+         name, last_name, first_name, middle_name, city, age,
+         contact_whatsapp, contact_telegram, contact_email, contact_phone, contact_max
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      input.name,
+      input.lastName,
+      input.firstName,
+      input.middleName ?? null,
+      input.city ?? null,
+      input.age ?? null,
+      input.contactWhatsapp ?? null,
+      input.contactTelegram ?? null,
+      input.contactEmail ?? null,
+      input.contactPhone ?? null,
+      input.contactMax ?? null,
+    );
+
+  const id = Number(result.lastInsertRowid);
   const row = getDb()
-    .prepare('SELECT id, name, archive FROM resume WHERE id = ?')
+    .prepare(`SELECT ${RESUME_COLUMNS} FROM resume WHERE id = ?`)
     .get(id) as unknown as ResumeRow;
 
   return toListItem(row);
 }
 
-/** Обновляет название резюме. Возвращает null, если записи нет. */
-export function updateResumeName(id: number, name: string): ResumeListItem | null {
-  const result = getDb().prepare('UPDATE resume SET name = ? WHERE id = ?').run(name, id);
+/** Разрешённые к частичному обновлению поля и их колонки в БД. */
+export interface ResumePatch {
+  name?: string;
+  lastName?: string;
+  firstName?: string;
+  middleName?: string | null;
+  city?: string | null;
+  age?: number | null;
+  contactWhatsapp?: string | null;
+  contactTelegram?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  contactMax?: string | null;
+  archive?: boolean;
+}
+
+const PATCH_COLUMNS: Record<keyof ResumePatch, string> = {
+  name: 'name',
+  lastName: 'last_name',
+  firstName: 'first_name',
+  middleName: 'middle_name',
+  city: 'city',
+  age: 'age',
+  contactWhatsapp: 'contact_whatsapp',
+  contactTelegram: 'contact_telegram',
+  contactEmail: 'contact_email',
+  contactPhone: 'contact_phone',
+  contactMax: 'contact_max',
+  archive: 'archive',
+};
+
+/**
+ * Частично обновляет резюме: меняются только переданные поля.
+ * Возвращает null, если записи нет.
+ */
+export function updateResume(id: number, patch: ResumePatch): ResumeListItem | null {
+  const entries = (Object.keys(PATCH_COLUMNS) as Array<keyof ResumePatch>)
+    .filter((key) => patch[key] !== undefined)
+    .map((key) => {
+      const value = patch[key];
+      return { column: PATCH_COLUMNS[key], value: key === 'archive' ? (value ? 1 : 0) : value };
+    });
+
+  if (entries.length === 0) {
+    return getResumeById(id);
+  }
+
+  const assignments = entries.map((entry) => `${entry.column} = ?`).join(', ');
+  const values = entries.map((entry) => entry.value as string | number | null);
+
+  const result = getDb()
+    .prepare(`UPDATE resume SET ${assignments} WHERE id = ?`)
+    .run(...values, id);
 
   if (result.changes === 0) {
     return null;
@@ -68,15 +199,12 @@ export function updateResumeName(id: number, name: string): ResumeListItem | nul
   return getResumeById(id);
 }
 
+/** Обновляет название резюме. Возвращает null, если записи нет. */
+export function updateResumeName(id: number, name: string): ResumeListItem | null {
+  return updateResume(id, { name });
+}
+
 /** Переводит резюме в архив или возвращает из него. Возвращает null, если записи нет. */
 export function setResumeArchive(id: number, archive: boolean): ResumeListItem | null {
-  const result = getDb()
-    .prepare('UPDATE resume SET archive = ? WHERE id = ?')
-    .run(archive ? 1 : 0, id);
-
-  if (result.changes === 0) {
-    return null;
-  }
-
-  return getResumeById(id);
+  return updateResume(id, { archive });
 }

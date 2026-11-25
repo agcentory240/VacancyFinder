@@ -65,6 +65,15 @@ export const resumeService = {
     });
   },
 
+  /** Частично обновляет резюме: отправляются только изменённые поля. */
+  update(id: number, input: ResumeUpdateInput): Promise<ResumeListItem> {
+    return request<ResumeListItem>(`/resume/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
   /** Отправляет резюме в архив или возвращает из него. */
   setArchive(id: number, input: ResumeArchiveInput): Promise<ResumeListItem> {
     return request<ResumeListItem>(`/resume/${id}`, {

@@ -4,14 +4,82 @@ import {
   createResume,
   getResumeById,
   listResumes,
-  setResumeArchive,
-  updateResumeName,
+  updateResume,
+  type ResumePatch,
 } from '../../db/repositories/resume.repository.js';
 
 export const resumesRouter = Router();
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+type Body = Record<string, unknown>;
+
+/** Текстовые поля резюме, которые можно не заполнять. */
+const OPTIONAL_TEXT_FIELDS = [
+  'middleName',
+  'city',
+  'contactWhatsapp',
+  'contactTelegram',
+  'contactEmail',
+  'contactPhone',
+  'contactMax',
+] as const;
+
+type OptionalTextField = (typeof OPTIONAL_TEXT_FIELDS)[number];
+
+function asBody(body: unknown): Body {
+  return body && typeof body === 'object' ? (body as Body) : {};
+}
+
+/** Обязательное непустое текстовое значение или null. */
+function readRequiredText(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const trimmed = value.trim();
+
+  return trimmed ? trimmed : null;
+}
+
+/** undefined — не передано, null — очистить, строка — trim (пустая → null). */
+function readOptionalText(
+  value: unknown,
+): { ok: true; value: string | null | undefined } | { ok: false } {
+  if (value === undefined) {
+    return { ok: true, value: undefined };
+  }
+
+  if (value === null) {
+    return { ok: true, value: null };
+  }
+
+  if (typeof value !== 'string') {
+    return { ok: false };
+  }
+
+  const trimmed = value.trim();
+
+  return { ok: true, value: trimmed ? trimmed : null };
+}
+
+/** undefined — не передано, null — очистить, целое 0..120 — число. */
+function readAge(value: unknown): { ok: true; value: number | null | undefined } | { ok: false } {
+  if (value === undefined) {
+    return { ok: true, value: undefined };
+  }
+
+  if (value === null) {
+    return { ok: true, value: null };
+  }
+
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 120) {
+    return { ok: false };
+  }
+
+  return { ok: true, value };
 }
 
 resumesRouter.get('/resume', (req, res) => {
@@ -48,16 +116,62 @@ resumesRouter.get('/resume/:resume_id', (req, res) => {
 });
 
 resumesRouter.post('/resume', (req, res) => {
-  const rawName: unknown = (req.body as { name?: unknown } | undefined)?.name;
-  const name = typeof rawName === 'string' ? rawName.trim() : '';
+  const body = asBody(req.body);
+
+  const name = readRequiredText(body.name);
+  const lastName = readRequiredText(body.lastName);
+  const firstName = readRequiredText(body.firstName);
 
   if (!name) {
     res.status(400).json({ ok: false, error: 'Название резюме обязательно' });
     return;
   }
 
+  if (!lastName) {
+    res.status(400).json({ ok: false, error: 'Укажите фамилию' });
+    return;
+  }
+
+  if (!firstName) {
+    res.status(400).json({ ok: false, error: 'Укажите имя' });
+    return;
+  }
+
+  const optional: Partial<Record<OptionalTextField, string | null>> = {};
+
+  for (const field of OPTIONAL_TEXT_FIELDS) {
+    const parsed = readOptionalText(body[field]);
+
+    if (!parsed.ok) {
+      res.status(400).json({ ok: false, error: `Поле ${field} должно быть строкой` });
+      return;
+    }
+
+    if (parsed.value !== undefined) {
+      optional[field] = parsed.value;
+    }
+  }
+
+  const age = readAge(body.age);
+
+  if (!age.ok) {
+    res.status(400).json({
+      ok: false,
+      error: 'Возраст должен быть целым числом от 0 до 120',
+    });
+    return;
+  }
+
   try {
-    res.status(201).json(createResume(name));
+    const created = createResume({
+      name,
+      lastName,
+      firstName,
+      ...optional,
+      ...(age.value !== undefined ? { age: age.value } : {}),
+    });
+
+    res.status(201).json(created);
   } catch (error) {
     res.status(500).json({ ok: false, error: errorMessage(error) });
   }
@@ -71,42 +185,85 @@ resumesRouter.patch('/resume/:resume_id', (req, res) => {
     return;
   }
 
-  const body = (req.body ?? {}) as { name?: unknown; archive?: unknown };
-  const hasName = body.name !== undefined;
-  const hasArchive = body.archive !== undefined;
+  const body = asBody(req.body);
+  const patch: ResumePatch = {};
 
-  if (!hasName && !hasArchive) {
+  if (body.name !== undefined) {
+    const name = readRequiredText(body.name);
+
+    if (!name) {
+      res.status(400).json({ ok: false, error: 'Название резюме обязательно' });
+      return;
+    }
+
+    patch.name = name;
+  }
+
+  if (body.lastName !== undefined) {
+    const lastName = readRequiredText(body.lastName);
+
+    if (!lastName) {
+      res.status(400).json({ ok: false, error: 'Фамилия не может быть пустой' });
+      return;
+    }
+
+    patch.lastName = lastName;
+  }
+
+  if (body.firstName !== undefined) {
+    const firstName = readRequiredText(body.firstName);
+
+    if (!firstName) {
+      res.status(400).json({ ok: false, error: 'Имя не может быть пустым' });
+      return;
+    }
+
+    patch.firstName = firstName;
+  }
+
+  for (const field of OPTIONAL_TEXT_FIELDS) {
+    const parsed = readOptionalText(body[field]);
+
+    if (!parsed.ok) {
+      res.status(400).json({ ok: false, error: `Поле ${field} должно быть строкой` });
+      return;
+    }
+
+    if (parsed.value !== undefined) {
+      patch[field] = parsed.value;
+    }
+  }
+
+  if (body.age !== undefined) {
+    const age = readAge(body.age);
+
+    if (!age.ok) {
+      res.status(400).json({
+        ok: false,
+        error: 'Возраст должен быть целым числом от 0 до 120',
+      });
+      return;
+    }
+
+    patch.age = age.value;
+  }
+
+  if (body.archive !== undefined) {
+    if (typeof body.archive !== 'boolean') {
+      res.status(400).json({ ok: false, error: 'Поле archive должно быть boolean' });
+      return;
+    }
+
+    patch.archive = body.archive;
+  }
+
+  if (Object.keys(patch).length === 0) {
     res.status(400).json({ ok: false, error: 'Нет данных для обновления' });
     return;
   }
 
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
-
-  if (hasName && !name) {
-    res.status(400).json({ ok: false, error: 'Название резюме обязательно' });
-    return;
-  }
-
-  if (hasArchive && typeof body.archive !== 'boolean') {
-    res.status(400).json({ ok: false, error: 'Поле archive должно быть boolean' });
-    return;
-  }
-
   try {
-    let resume = getResumeById(id);
-
-    if (!resume) {
-      res.status(404).json({ ok: false, error: 'Резюме не найдено' });
-      return;
-    }
-
-    if (hasName) {
-      resume = updateResumeName(id, name);
-    }
-
-    if (hasArchive) {
-      resume = setResumeArchive(id, body.archive as boolean);
-    }
+    const resume = updateResume(id, patch);
 
     if (!resume) {
       res.status(404).json({ ok: false, error: 'Резюме не найдено' });
