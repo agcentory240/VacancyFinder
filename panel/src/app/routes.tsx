@@ -7,6 +7,7 @@ import { ResumeExperienceTab } from '@/features/resumes/components/tabs/ResumeEx
 import { ResumeLanguagesTab } from '@/features/resumes/components/tabs/ResumeLanguagesTab';
 import { ResumeMainTab } from '@/features/resumes/components/tabs/ResumeMainTab';
 import { ResumePersonalTab } from '@/features/resumes/components/tabs/ResumePersonalTab';
+import { ResumeSkillsTab } from '@/features/resumes/components/tabs/ResumeSkillsTab';
 import { ResumeStatsTab } from '@/features/resumes/components/tabs/ResumeStatsTab';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { ResumeDetailPage } from '@/pages/ResumeDetailPage';
@@ -27,6 +28,7 @@ export function AppRoutes() {
             <Route index element={<ResumeMainTab />} />
             <Route path="personal" element={<ResumePersonalTab />} />
             <Route path="languages" element={<ResumeLanguagesTab />} />
+            <Route path="skills" element={<ResumeSkillsTab />} />
             <Route path="education" element={<ResumeEducationTab />} />
             <Route path="courses" element={<ResumeCoursesTab />} />
             <Route path="experience" element={<ResumeExperienceTab />} />

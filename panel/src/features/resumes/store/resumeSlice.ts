@@ -10,6 +10,8 @@ import type {
   ResumeLanguagesReplaceInput,
   ResumeListItem,
   ResumeListQuery,
+  ResumeSkill,
+  ResumeSkillInput,
   ResumeUpdateInput,
 } from '@shared';
 
@@ -67,6 +69,17 @@ export interface ResumeState {
   /** Идёт сохранение списка курсов. */
   isSavingCourses: boolean;
   saveCoursesError: string | null;
+  /** Навыки текущего резюме. */
+  skills: ResumeSkill[];
+  /** ID резюме, к которому относятся загруженные навыки. */
+  skillsResumeId: number | null;
+  skillsStatus: ResumeListStatus;
+  skillsError: string | null;
+  /** Идёт сохранение навыка (добавление или удаление). */
+  isSavingSkill: boolean;
+  saveSkillError: string | null;
+  /** ID навыка, который сейчас удаляется. */
+  deletingSkillId: number | null;
 }
 
 const initialState: ResumeState = {
@@ -103,6 +116,13 @@ const initialState: ResumeState = {
   coursesError: null,
   isSavingCourses: false,
   saveCoursesError: null,
+  skills: [],
+  skillsResumeId: null,
+  skillsStatus: 'idle',
+  skillsError: null,
+  isSavingSkill: false,
+  saveSkillError: null,
+  deletingSkillId: null,
 };
 
 export const fetchResumes = createAsyncThunk<
@@ -321,6 +341,50 @@ export const deleteResumeCourses = createAsyncThunk<
   }
 });
 
+export const fetchResumeSkills = createAsyncThunk<
+  { resumeId: number; items: ResumeSkill[] },
+  number,
+  { rejectValue: string }
+>('resumes/fetchSkills', async (resumeId, { rejectWithValue }) => {
+  try {
+    return { resumeId, items: await resumeService.getSkills(resumeId) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось загрузить навыки',
+    );
+  }
+});
+
+export const addResumeSkill = createAsyncThunk<
+  { resumeId: number; item: ResumeSkill },
+  { resumeId: number; input: ResumeSkillInput },
+  { rejectValue: string }
+>('resumes/addSkill', async ({ resumeId, input }, { rejectWithValue }) => {
+  try {
+    return { resumeId, item: await resumeService.addSkill(resumeId, input) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось добавить навык',
+    );
+  }
+});
+
+export const deleteResumeSkill = createAsyncThunk<
+  { resumeId: number; skillId: number },
+  { resumeId: number; skillId: number },
+  { rejectValue: string }
+>('resumes/deleteSkill', async ({ resumeId, skillId }, { rejectWithValue }) => {
+  try {
+    await resumeService.deleteSkill(resumeId, skillId);
+
+    return { resumeId, skillId };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось удалить навык',
+    );
+  }
+});
+
 const resumeSlice = createSlice({
   name: 'resumes',
   initialState,
@@ -356,6 +420,11 @@ const resumeSlice = createSlice({
     clearCoursesError(state) {
       state.coursesError = null;
       state.saveCoursesError = null;
+    },
+    /** Сбрасывает ошибку сохранения навыков. */
+    clearSkillsError(state) {
+      state.skillsError = null;
+      state.saveSkillError = null;
     },
   },
   extraReducers: (builder) => {
@@ -576,6 +645,57 @@ const resumeSlice = createSlice({
       .addCase(deleteResumeCourses.rejected, (state, action) => {
         state.isSavingCourses = false;
         state.saveCoursesError = action.payload ?? 'Не удалось удалить курсы';
+      })
+      .addCase(fetchResumeSkills.pending, (state) => {
+        state.skillsStatus = 'loading';
+        state.skillsError = null;
+      })
+      .addCase(fetchResumeSkills.fulfilled, (state, action) => {
+        state.skillsStatus = 'succeeded';
+        state.skillsResumeId = action.payload.resumeId;
+        state.skills = action.payload.items;
+      })
+      .addCase(fetchResumeSkills.rejected, (state, action) => {
+        state.skillsStatus = 'failed';
+        state.skills = [];
+        state.skillsError = action.payload ?? 'Не удалось загрузить навыки';
+      })
+      .addCase(addResumeSkill.pending, (state) => {
+        state.isSavingSkill = true;
+        state.saveSkillError = null;
+      })
+      .addCase(addResumeSkill.fulfilled, (state, action) => {
+        const { resumeId, item } = action.payload;
+        const sameResume = state.skillsResumeId === resumeId;
+
+        state.isSavingSkill = false;
+        state.skillsStatus = 'succeeded';
+        state.skillsResumeId = resumeId;
+
+        if (!sameResume) {
+          state.skills = [item];
+        } else if (!state.skills.some((skill) => skill.id === item.id)) {
+          state.skills = [...state.skills, item];
+        }
+      })
+      .addCase(addResumeSkill.rejected, (state, action) => {
+        state.isSavingSkill = false;
+        state.saveSkillError = action.payload ?? 'Не удалось добавить навык';
+      })
+      .addCase(deleteResumeSkill.pending, (state, action) => {
+        state.isSavingSkill = true;
+        state.deletingSkillId = action.meta.arg.skillId;
+        state.saveSkillError = null;
+      })
+      .addCase(deleteResumeSkill.fulfilled, (state, action) => {
+        state.isSavingSkill = false;
+        state.deletingSkillId = null;
+        state.skills = state.skills.filter((item) => item.id !== action.payload.skillId);
+      })
+      .addCase(deleteResumeSkill.rejected, (state, action) => {
+        state.isSavingSkill = false;
+        state.deletingSkillId = null;
+        state.saveSkillError = action.payload ?? 'Не удалось удалить навык';
       });
   },
 });
@@ -588,5 +708,6 @@ export const {
   clearLanguagesError,
   clearEducationsError,
   clearCoursesError,
+  clearSkillsError,
 } = resumeSlice.actions;
 export const resumeReducer = resumeSlice.reducer;

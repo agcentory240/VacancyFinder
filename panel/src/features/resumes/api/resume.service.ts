@@ -13,6 +13,9 @@ import type {
   ResumeLanguagesReplaceInput,
   ResumeListItem,
   ResumeListQuery,
+  ResumeSkill,
+  ResumeSkillInput,
+  ResumeSkillsReplaceInput,
   ResumeUpdateInput,
 } from '@shared';
 
@@ -197,6 +200,43 @@ export const resumeService = {
   /** Заменяет список курсов резюме целиком. */
   replaceCourses(id: number, input: ResumeCoursesReplaceInput): Promise<ResumeCourse[]> {
     return request<ResumeCourse[]>(`/resume/${id}/courses`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Загружает навыки резюме. */
+  getSkills(id: number): Promise<ResumeSkill[]> {
+    return request<ResumeSkill[]>(`/resume/${id}/skills`);
+  },
+
+  /** Добавляет навык к резюме и сохраняет его. */
+  addSkill(id: number, input: ResumeSkillInput): Promise<ResumeSkill> {
+    return request<ResumeSkill>(`/resume/${id}/skills`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Удаляет один навык резюме. */
+  deleteSkill(id: number, skillId: number): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/resume/${id}/skills/${skillId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Удаляет все навыки резюме. */
+  deleteAllSkills(id: number): Promise<{ ok: true; removed: number }> {
+    return request<{ ok: true; removed: number }>(`/resume/${id}/skills`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Заменяет список навыков резюме целиком. */
+  replaceSkills(id: number, input: ResumeSkillsReplaceInput): Promise<ResumeSkill[]> {
+    return request<ResumeSkill[]>(`/resume/${id}/skills`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),

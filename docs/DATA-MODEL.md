@@ -30,6 +30,7 @@ erDiagram
     resume ||--o{ resume_languages : "языки"
     resume ||--o{ resume_educations : "образование"
     resume ||--o{ resume_courses : "курсы"
+    resume ||--o{ resume_skills : "навыки"
     resumes ||--|| resume_profiles : "профиль"
     resumes ||--o{ matches : ""
     search_profiles ||--o{ parse_runs : "запускает"
@@ -221,6 +222,36 @@ API:
 Элемент ответа: `{ id, resumeId, name, organization, specialty, graduationYear }`.
 Ошибки: `400` — пустое название, не-строка в необязательных полях, год вне `1900..2100`;
 `404` — нет резюме или курса.
+
+#### 2.1.5 `resume_skills` — навыки резюме (реализовано)
+
+Миграция `server/src/db/migrations/0007_create_resume_skills.sql`.
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `resume_id` | INTEGER | NOT NULL, FK → `resume.id` ON DELETE CASCADE | Резюме-владелец |
+| `name` | TEXT | NOT NULL | Название навыка (обязательно) |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+
+Инварианты: `UNIQUE (resume_id, name)` — один навык в резюме только один раз
+(повторное добавление не создаёт дубликат и возвращает существующую запись);
+индекс `ix_resume_skills_resume (resume_id)`. Длина названия — до 100 символов
+(валидация API), не более 200 навыков в резюме при замене списка целиком.
+
+API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| GET | `/resume/:resume_id/skills` | Список навыков резюме |
+| POST | `/resume/:resume_id/skills` | Добавить навык `{ name }`, upsert по имени |
+| PUT | `/resume/:resume_id/skills` | Заменить список целиком `{ skills: [...] }` (транзакция) |
+| DELETE | `/resume/:resume_id/skills` | Удалить все навыки, ответ `{ ok: true, removed }` |
+| DELETE | `/resume/:resume_id/skills/:skill_id` | Удалить один навык |
+
+Элемент ответа: `{ id, resumeId, name }`. Ошибки: `400` — пустое название,
+название длиннее 100 символов, дубликат навыка (без учёта регистра) в `PUT`;
+`404` — нет резюме или навыка.
 
 ### 2.2 `resume_profiles` — формализованный профиль резюме
 

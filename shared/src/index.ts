@@ -203,3 +203,21 @@ export interface ResumeCourseInput {
 export interface ResumeCoursesReplaceInput {
   courses: ResumeCourseInput[];
 }
+
+/** Навык резюме — элемент ответа `GET /resume/:id/skills`. */
+export interface ResumeSkill {
+  id: number;
+  resumeId: number;
+  /** Название навыка (обязательно, уникально в рамках резюме). */
+  name: string;
+}
+
+/** Тело запроса `POST /resume/:id/skills` — добавление навыка. */
+export interface ResumeSkillInput {
+  name: string;
+}
+
+/** Тело запроса `PUT /resume/:id/skills` — замена списка навыков целиком. */
+export interface ResumeSkillsReplaceInput {
+  skills: ResumeSkillInput[];
+}
