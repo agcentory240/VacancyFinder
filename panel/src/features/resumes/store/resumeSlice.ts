@@ -1,6 +1,8 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import type {
   ResumeArchiveInput,
+  ResumeCourse,
+  ResumeCoursesReplaceInput,
   ResumeCreateInput,
   ResumeEducation,
   ResumeEducationsReplaceInput,
@@ -56,6 +58,15 @@ export interface ResumeState {
   /** Идёт сохранение списка образования. */
   isSavingEducations: boolean;
   saveEducationsError: string | null;
+  /** Курсы и повышение квалификации текущего резюме. */
+  courses: ResumeCourse[];
+  /** ID резюме, к которому относятся загруженные курсы. */
+  coursesResumeId: number | null;
+  coursesStatus: ResumeListStatus;
+  coursesError: string | null;
+  /** Идёт сохранение списка курсов. */
+  isSavingCourses: boolean;
+  saveCoursesError: string | null;
 }
 
 const initialState: ResumeState = {
@@ -86,6 +97,12 @@ const initialState: ResumeState = {
   educationsError: null,
   isSavingEducations: false,
   saveEducationsError: null,
+  courses: [],
+  coursesResumeId: null,
+  coursesStatus: 'idle',
+  coursesError: null,
+  isSavingCourses: false,
+  saveCoursesError: null,
 };
 
 export const fetchResumes = createAsyncThunk<
@@ -260,6 +277,50 @@ export const deleteResumeEducations = createAsyncThunk<
   }
 });
 
+export const fetchResumeCourses = createAsyncThunk<
+  { resumeId: number; items: ResumeCourse[] },
+  number,
+  { rejectValue: string }
+>('resumes/fetchCourses', async (resumeId, { rejectWithValue }) => {
+  try {
+    return { resumeId, items: await resumeService.getCourses(resumeId) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось загрузить курсы',
+    );
+  }
+});
+
+export const saveResumeCourses = createAsyncThunk<
+  { resumeId: number; items: ResumeCourse[] },
+  { id: number; input: ResumeCoursesReplaceInput },
+  { rejectValue: string }
+>('resumes/saveCourses', async ({ id, input }, { rejectWithValue }) => {
+  try {
+    return { resumeId: id, items: await resumeService.replaceCourses(id, input) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось сохранить курсы',
+    );
+  }
+});
+
+export const deleteResumeCourses = createAsyncThunk<
+  { resumeId: number; removed: number },
+  number,
+  { rejectValue: string }
+>('resumes/deleteCourses', async (resumeId, { rejectWithValue }) => {
+  try {
+    const response = await resumeService.deleteAllCourses(resumeId);
+
+    return { resumeId, removed: response.removed };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось удалить курсы',
+    );
+  }
+});
+
 const resumeSlice = createSlice({
   name: 'resumes',
   initialState,
@@ -290,6 +351,11 @@ const resumeSlice = createSlice({
     clearEducationsError(state) {
       state.educationsError = null;
       state.saveEducationsError = null;
+    },
+    /** Сбрасывает ошибку сохранения курсов. */
+    clearCoursesError(state) {
+      state.coursesError = null;
+      state.saveCoursesError = null;
     },
   },
   extraReducers: (builder) => {
@@ -469,6 +535,47 @@ const resumeSlice = createSlice({
       .addCase(deleteResumeEducations.rejected, (state, action) => {
         state.isSavingEducations = false;
         state.saveEducationsError = action.payload ?? 'Не удалось удалить образование';
+      })
+      .addCase(fetchResumeCourses.pending, (state) => {
+        state.coursesStatus = 'loading';
+        state.coursesError = null;
+      })
+      .addCase(fetchResumeCourses.fulfilled, (state, action) => {
+        state.coursesStatus = 'succeeded';
+        state.coursesResumeId = action.payload.resumeId;
+        state.courses = action.payload.items;
+      })
+      .addCase(fetchResumeCourses.rejected, (state, action) => {
+        state.coursesStatus = 'failed';
+        state.courses = [];
+        state.coursesError = action.payload ?? 'Не удалось загрузить курсы';
+      })
+      .addCase(saveResumeCourses.pending, (state) => {
+        state.isSavingCourses = true;
+        state.saveCoursesError = null;
+      })
+      .addCase(saveResumeCourses.fulfilled, (state, action) => {
+        state.isSavingCourses = false;
+        state.coursesStatus = 'succeeded';
+        state.coursesResumeId = action.payload.resumeId;
+        state.courses = action.payload.items;
+      })
+      .addCase(saveResumeCourses.rejected, (state, action) => {
+        state.isSavingCourses = false;
+        state.saveCoursesError = action.payload ?? 'Не удалось сохранить курсы';
+      })
+      .addCase(deleteResumeCourses.pending, (state) => {
+        state.isSavingCourses = true;
+        state.saveCoursesError = null;
+      })
+      .addCase(deleteResumeCourses.fulfilled, (state, action) => {
+        state.isSavingCourses = false;
+        state.coursesResumeId = action.payload.resumeId;
+        state.courses = [];
+      })
+      .addCase(deleteResumeCourses.rejected, (state, action) => {
+        state.isSavingCourses = false;
+        state.saveCoursesError = action.payload ?? 'Не удалось удалить курсы';
       });
   },
 });
@@ -480,5 +587,6 @@ export const {
   clearArchiveError,
   clearLanguagesError,
   clearEducationsError,
+  clearCoursesError,
 } = resumeSlice.actions;
 export const resumeReducer = resumeSlice.reducer;

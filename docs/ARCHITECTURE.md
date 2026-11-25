@@ -141,6 +141,11 @@ db/client.ts             — better-sqlite3, PRAGMA, миграции
 | PUT | `/api/resumes/:id/educations` | Замена списка образования |
 | DELETE | `/api/resumes/:id/educations` | Удаление всего образования |
 | DELETE | `/api/resumes/:id/educations/:educationId` | Удаление одной записи |
+| GET | `/api/resumes/:id/courses` | Курсы и повышение квалификации |
+| POST | `/api/resumes/:id/courses` | Добавление курса |
+| PUT | `/api/resumes/:id/courses` | Замена списка курсов |
+| DELETE | `/api/resumes/:id/courses` | Удаление всех курсов |
+| DELETE | `/api/resumes/:id/courses/:courseId` | Удаление одного курса |
 | GET | `/api/search-profiles` | Поисковые профили (фильтры для hh.ru) |
 | POST | `/api/search-profiles` | Создание профиля |
 | PATCH | `/api/search-profiles/:id` | Изменение профиля |

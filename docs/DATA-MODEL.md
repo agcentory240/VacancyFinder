@@ -29,6 +29,7 @@
 erDiagram
     resume ||--o{ resume_languages : "языки"
     resume ||--o{ resume_educations : "образование"
+    resume ||--o{ resume_courses : "курсы"
     resumes ||--|| resume_profiles : "профиль"
     resumes ||--o{ matches : ""
     search_profiles ||--o{ parse_runs : "запускает"
@@ -190,6 +191,37 @@ API:
 Ошибки: `400` — пустое название/специальность, неверный уровень, год вне `1900..2100`;
 `404` — нет резюме или записи.
 
+#### 2.1.4 `resume_courses` — повышение квалификации и курсы (реализовано)
+
+Миграция `server/src/db/migrations/0006_create_resume_courses.sql`.
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `resume_id` | INTEGER | NOT NULL, FK → `resume.id` ON DELETE CASCADE | Резюме-владелец |
+| `name` | TEXT | NOT NULL | Название курса (обязательно) |
+| `organization` | TEXT | NULL | Проводившая организация |
+| `specialty` | TEXT | NULL | Специализация |
+| `graduation_year` | INTEGER | NULL, CHECK 1900..2100 | Год окончания |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+
+Инварианты: уникальности нет — у резюме может быть несколько курсов;
+индекс `ix_resume_courses_resume (resume_id)`.
+
+API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| GET | `/resume/:resume_id/courses` | Список курсов резюме |
+| POST | `/resume/:resume_id/courses` | Добавить курс `{ name, organization?, specialty?, graduationYear? }` |
+| PUT | `/resume/:resume_id/courses` | Заменить список целиком `{ courses: [...] }` (транзакция) |
+| DELETE | `/resume/:resume_id/courses` | Удалить все курсы, ответ `{ ok: true, removed }` |
+| DELETE | `/resume/:resume_id/courses/:course_id` | Удалить один курс |
+
+Элемент ответа: `{ id, resumeId, name, organization, specialty, graduationYear }`.
+Ошибки: `400` — пустое название, не-строка в необязательных полях, год вне `1900..2100`;
+`404` — нет резюме или курса.
+
 ### 2.2 `resume_profiles` — формализованный профиль резюме
 
 | Колонка | Тип | Описание |
@@ -339,6 +371,7 @@ CREATE INDEX ix_spv_vacancy ON search_profile_vacancies (vacancy_id);
 CREATE UNIQUE INDEX ux_resume_languages_resume_language ON resume_languages (resume_id, language);
 CREATE INDEX ix_resume_languages_resume ON resume_languages (resume_id);
 CREATE INDEX ix_resume_educations_resume ON resume_educations (resume_id);
+CREATE INDEX ix_resume_courses_resume ON resume_courses (resume_id);
 ```
 
 Правило: индекс добавляется вместе с запросом, который его требует, и с объяснением

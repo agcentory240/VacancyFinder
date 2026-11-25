@@ -176,3 +176,30 @@ export interface ResumeEducationsReplaceInput {
 export function isResumeEducationLevel(value: unknown): value is ResumeEducationLevel {
   return RESUME_EDUCATION_LEVELS.some((level) => level.code === value);
 }
+
+/** Курс или повышение квалификации — элемент ответа `GET /resume/:id/courses`. */
+export interface ResumeCourse {
+  id: number;
+  resumeId: number;
+  /** Название курса/программы (обязательно). */
+  name: string;
+  /** Проводившая организация; null — не указана. */
+  organization: string | null;
+  /** Специализация; null — не указана. */
+  specialty: string | null;
+  /** Год окончания; null — не указан. */
+  graduationYear: number | null;
+}
+
+/** Тело запроса `POST /resume/:id/courses` — добавление курса. */
+export interface ResumeCourseInput {
+  name: string;
+  organization?: string | null;
+  specialty?: string | null;
+  graduationYear?: number | null;
+}
+
+/** Тело запроса `PUT /resume/:id/courses` — замена списка курсов целиком. */
+export interface ResumeCoursesReplaceInput {
+  courses: ResumeCourseInput[];
+}

@@ -12,6 +12,7 @@ const tabs = [
   { value: 'personal', label: 'Персональные данные', segment: 'personal' },
   { value: 'languages', label: 'Языки', segment: 'languages' },
   { value: 'education', label: 'Образование', segment: 'education' },
+  { value: 'courses', label: 'Повышение квалификации', segment: 'courses' },
   { value: 'experience', label: 'Опыт', segment: 'experience' },
   { value: 'stats', label: 'Статистика', segment: 'stats' },
 ] as const;

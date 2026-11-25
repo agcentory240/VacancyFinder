@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { AppLayout } from './layout/AppLayout';
+import { ResumeCoursesTab } from '@/features/resumes/components/tabs/ResumeCoursesTab';
 import { ResumeEducationTab } from '@/features/resumes/components/tabs/ResumeEducationTab';
 import { ResumeExperienceTab } from '@/features/resumes/components/tabs/ResumeExperienceTab';
 import { ResumeLanguagesTab } from '@/features/resumes/components/tabs/ResumeLanguagesTab';
@@ -27,6 +28,7 @@ export function AppRoutes() {
             <Route path="personal" element={<ResumePersonalTab />} />
             <Route path="languages" element={<ResumeLanguagesTab />} />
             <Route path="education" element={<ResumeEducationTab />} />
+            <Route path="courses" element={<ResumeCoursesTab />} />
             <Route path="experience" element={<ResumeExperienceTab />} />
             <Route path="stats" element={<ResumeStatsTab />} />
           </Route>

@@ -1,6 +1,9 @@
 // Сервис резюме: сетевые вызовы без состояния и без Redux.
 import type {
   ResumeArchiveInput,
+  ResumeCourse,
+  ResumeCourseInput,
+  ResumeCoursesReplaceInput,
   ResumeCreateInput,
   ResumeEducation,
   ResumeEducationInput,
@@ -157,6 +160,43 @@ export const resumeService = {
   /** Заменяет список образования резюме целиком. */
   replaceEducations(id: number, input: ResumeEducationsReplaceInput): Promise<ResumeEducation[]> {
     return request<ResumeEducation[]>(`/resume/${id}/educations`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Загружает курсы резюме. */
+  getCourses(id: number): Promise<ResumeCourse[]> {
+    return request<ResumeCourse[]>(`/resume/${id}/courses`);
+  },
+
+  /** Добавляет курс к резюме. */
+  addCourse(id: number, input: ResumeCourseInput): Promise<ResumeCourse> {
+    return request<ResumeCourse>(`/resume/${id}/courses`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Удаляет один курс. */
+  deleteCourse(id: number, courseId: number): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/resume/${id}/courses/${courseId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Удаляет все курсы резюме. */
+  deleteAllCourses(id: number): Promise<{ ok: true; removed: number }> {
+    return request<{ ok: true; removed: number }>(`/resume/${id}/courses`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Заменяет список курсов резюме целиком. */
+  replaceCourses(id: number, input: ResumeCoursesReplaceInput): Promise<ResumeCourse[]> {
+    return request<ResumeCourse[]>(`/resume/${id}/courses`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
