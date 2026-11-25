@@ -28,6 +28,7 @@
 ```mermaid
 erDiagram
     resume ||--o{ resume_languages : "языки"
+    resume ||--o{ resume_educations : "образование"
     resumes ||--|| resume_profiles : "профиль"
     resumes ||--o{ matches : ""
     search_profiles ||--o{ parse_runs : "запускает"
@@ -152,6 +153,42 @@ API:
 
 Элемент ответа: `{ id, resumeId, language, level }`. Ошибки: `400` — неверный уровень/пустой
 язык/дубликат языка в `PUT`; `404` — нет резюме или языка.
+
+#### 2.1.3 `resume_educations` — образование резюме (реализовано)
+
+Миграция `server/src/db/migrations/0005_create_resume_educations.sql`.
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `resume_id` | INTEGER | NOT NULL, FK → `resume.id` ON DELETE CASCADE | Резюме-владелец |
+| `name` | TEXT | NOT NULL | Название учебного заведения (обязательно) |
+| `specialty` | TEXT | NOT NULL | Специальность (обязательна) |
+| `level` | TEXT | NOT NULL, CHECK IN (`SECONDARY`, `SECONDARY_SPECIAL`, `INCOMPLETE_HIGHER`, `HIGHER`, `BACHELOR`, `MASTER`) | Уровень образования |
+| `graduation_year` | INTEGER | NULL, CHECK 1900..2100 | Год окончания, необязателен |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+
+Инварианты: уникальности нет — у резюме может быть несколько записей об образовании;
+индекс `ix_resume_educations_resume (resume_id)`.
+
+Подписи уровней хранятся не в БД, а в контракте `shared/` — `RESUME_EDUCATION_LEVELS`
+(`SECONDARY` — Среднее, `SECONDARY_SPECIAL` — Среднее специальное,
+`INCOMPLETE_HIGHER` — Неоконченное высшее, `HIGHER` — Высшее, `BACHELOR` — Бакалавр,
+`MASTER` — Магистр). В БД только код.
+
+API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| GET | `/resume/:resume_id/educations` | Список образования резюме |
+| POST | `/resume/:resume_id/educations` | Добавить запись `{ name, specialty, level, graduationYear? }` |
+| PUT | `/resume/:resume_id/educations` | Заменить список целиком `{ educations: [...] }` (транзакция) |
+| DELETE | `/resume/:resume_id/educations` | Удалить всё образование, ответ `{ ok: true, removed }` |
+| DELETE | `/resume/:resume_id/educations/:education_id` | Удалить одну запись |
+
+Элемент ответа: `{ id, resumeId, name, specialty, level, graduationYear }`.
+Ошибки: `400` — пустое название/специальность, неверный уровень, год вне `1900..2100`;
+`404` — нет резюме или записи.
 
 ### 2.2 `resume_profiles` — формализованный профиль резюме
 
@@ -301,6 +338,7 @@ CREATE INDEX ix_parse_runs_started_at ON parse_runs (started_at DESC);
 CREATE INDEX ix_spv_vacancy ON search_profile_vacancies (vacancy_id);
 CREATE UNIQUE INDEX ux_resume_languages_resume_language ON resume_languages (resume_id, language);
 CREATE INDEX ix_resume_languages_resume ON resume_languages (resume_id);
+CREATE INDEX ix_resume_educations_resume ON resume_educations (resume_id);
 ```
 
 Правило: индекс добавляется вместе с запросом, который его требует, и с объяснением

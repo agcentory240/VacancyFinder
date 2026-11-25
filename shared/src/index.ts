@@ -132,3 +132,47 @@ export interface ResumeLanguagesReplaceInput {
 export function isResumeLanguageLevel(value: unknown): value is ResumeLanguageLevel {
   return RESUME_LANGUAGE_LEVELS.some((level) => level.code === value);
 }
+
+/** Уровень образования с подписью для интерфейса. */
+export const RESUME_EDUCATION_LEVELS = [
+  { code: 'SECONDARY', label: 'Среднее' },
+  { code: 'SECONDARY_SPECIAL', label: 'Среднее специальное' },
+  { code: 'INCOMPLETE_HIGHER', label: 'Неоконченное высшее' },
+  { code: 'HIGHER', label: 'Высшее' },
+  { code: 'BACHELOR', label: 'Бакалавр' },
+  { code: 'MASTER', label: 'Магистр' },
+] as const;
+
+/** Код уровня образования. */
+export type ResumeEducationLevel = (typeof RESUME_EDUCATION_LEVELS)[number]['code'];
+
+/** Запись об образовании — элемент ответа `GET /resume/:id/educations`. */
+export interface ResumeEducation {
+  id: number;
+  resumeId: number;
+  /** Название учебного заведения (обязательно). */
+  name: string;
+  /** Специальность (обязательна). */
+  specialty: string;
+  level: ResumeEducationLevel;
+  /** Год окончания; null — не указан. */
+  graduationYear: number | null;
+}
+
+/** Тело запроса `POST /resume/:id/educations` — добавление образования. */
+export interface ResumeEducationInput {
+  name: string;
+  specialty: string;
+  level: ResumeEducationLevel;
+  graduationYear?: number | null;
+}
+
+/** Тело запроса `PUT /resume/:id/educations` — замена списка образования целиком. */
+export interface ResumeEducationsReplaceInput {
+  educations: ResumeEducationInput[];
+}
+
+/** Проверяет, что значение — допустимый уровень образования. */
+export function isResumeEducationLevel(value: unknown): value is ResumeEducationLevel {
+  return RESUME_EDUCATION_LEVELS.some((level) => level.code === value);
+}

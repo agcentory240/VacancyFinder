@@ -2,6 +2,9 @@
 import type {
   ResumeArchiveInput,
   ResumeCreateInput,
+  ResumeEducation,
+  ResumeEducationInput,
+  ResumeEducationsReplaceInput,
   ResumeLanguage,
   ResumeLanguageInput,
   ResumeLanguagesReplaceInput,
@@ -117,6 +120,43 @@ export const resumeService = {
   /** Заменяет список языков резюме целиком. */
   replaceLanguages(id: number, input: ResumeLanguagesReplaceInput): Promise<ResumeLanguage[]> {
     return request<ResumeLanguage[]>(`/resume/${id}/languages`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Загружает образование резюме. */
+  getEducations(id: number): Promise<ResumeEducation[]> {
+    return request<ResumeEducation[]>(`/resume/${id}/educations`);
+  },
+
+  /** Добавляет запись об образовании. */
+  addEducation(id: number, input: ResumeEducationInput): Promise<ResumeEducation> {
+    return request<ResumeEducation>(`/resume/${id}/educations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Удаляет одну запись об образовании. */
+  deleteEducation(id: number, educationId: number): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/resume/${id}/educations/${educationId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Удаляет всё образование резюме. */
+  deleteAllEducations(id: number): Promise<{ ok: true; removed: number }> {
+    return request<{ ok: true; removed: number }>(`/resume/${id}/educations`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Заменяет список образования резюме целиком. */
+  replaceEducations(id: number, input: ResumeEducationsReplaceInput): Promise<ResumeEducation[]> {
+    return request<ResumeEducation[]>(`/resume/${id}/educations`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
