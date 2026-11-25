@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/shared/ui/dialog';
 import { Input } from '@/shared/ui/input';
+import { Markdown } from '@/shared/ui/markdown';
 import {
   Select,
   SelectContent,
@@ -165,6 +166,31 @@ function isCurrentJob(item: ResumeExperience): boolean {
   return item.endMonth === null && item.endYear === null;
 }
 
+/** Собирает полное Markdown-представление записи опыта для модалки просмотра. */
+function buildExperienceMarkdown(item: ResumeExperience): string {
+  const period = `${formatPeriod(item.startMonth, item.startYear)} — ${
+    isCurrentJob(item) ? 'настоящее время' : formatPeriod(item.endMonth, item.endYear)
+  }`;
+
+  const blocks: string[] = [
+    `## ${item.position}. ${item.title}`,
+    `**Компания:** ${item.company}`,
+    `**Период:** ${period}`,
+  ];
+
+  if (item.stack) {
+    blocks.push(`**Стек:** ${item.stack}`);
+  }
+
+  blocks.push('### Обязанности', item.responsibilities);
+
+  if (item.achievements) {
+    blocks.push('### Достижения', item.achievements);
+  }
+
+  return blocks.join('\n\n');
+}
+
 /** Возвращает текст ошибки валидации формы или null. */
 function validate(form: ExperienceFormState): string | null {
   const position = requiredInt(form.position);
@@ -256,6 +282,13 @@ export function ResumeExperienceTab() {
   const [validationError, setValidationError] = useState<string | null>(null);
   /** ID записи, ожидающей подтверждения удаления; null — диалог закрыт. */
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  /** ID записи, открытой для просмотра; null — модалка закрыта. */
+  const [viewingId, setViewingId] = useState<number | null>(null);
+
+  const viewingItem =
+    viewingId === null
+      ? null
+      : (sortedExperiences.find((item) => item.id === viewingId) ?? null);
 
   useEffect(() => {
     if (isValidId) {
@@ -408,6 +441,14 @@ export function ResumeExperienceTab() {
                     type="button"
                     size="sm"
                     variant="ghost"
+                    onClick={() => setViewingId(item.id)}
+                  >
+                    Просмотреть блок
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
                     disabled={isSavingExperiences}
                     onClick={() => openEdit(item)}
                   >
@@ -427,12 +468,12 @@ export function ResumeExperienceTab() {
                   </Button>
                 </div>
               </div>
-              <p className="mt-2 whitespace-pre-line">{item.responsibilities}</p>
+              <Markdown className="mt-2">{item.responsibilities}</Markdown>
               {item.achievements ? (
-                <p className="mt-1 whitespace-pre-line">
-                  <span className="font-medium">Достижения: </span>
-                  {item.achievements}
-                </p>
+                <div className="mt-2">
+                  <p className="text-sm font-medium">Достижения</p>
+                  <Markdown>{item.achievements}</Markdown>
+                </div>
               ) : null}
             </li>
           ))}
@@ -704,6 +745,34 @@ export function ResumeExperienceTab() {
               }}
             >
               {isSavingExperiences ? 'Удаление…' : 'Удалить'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={viewingId !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setViewingId(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Просмотр блока опыта</DialogTitle>
+            <DialogDescription>
+              {viewingItem
+                ? `${viewingItem.company} · ${viewingItem.title}`
+                : 'Блок опыта работы'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {viewingItem ? <Markdown>{buildExperienceMarkdown(viewingItem)}</Markdown> : null}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setViewingId(null)}>
+              Закрыть
             </Button>
           </DialogFooter>
         </DialogContent>
