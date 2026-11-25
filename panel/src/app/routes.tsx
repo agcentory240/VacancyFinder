@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './layout/AppLayout';
 import { ResumeExperienceTab } from '@/features/resumes/components/tabs/ResumeExperienceTab';
 import { ResumeMainTab } from '@/features/resumes/components/tabs/ResumeMainTab';
+import { ResumePersonalTab } from '@/features/resumes/components/tabs/ResumePersonalTab';
 import { ResumeStatsTab } from '@/features/resumes/components/tabs/ResumeStatsTab';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { ResumeDetailPage } from '@/pages/ResumeDetailPage';
@@ -21,6 +22,7 @@ export function AppRoutes() {
           <Route path="new" element={<ResumeNewPage />} />
           <Route path=":id" element={<ResumeDetailPage />}>
             <Route index element={<ResumeMainTab />} />
+            <Route path="personal" element={<ResumePersonalTab />} />
             <Route path="experience" element={<ResumeExperienceTab />} />
             <Route path="stats" element={<ResumeStatsTab />} />
           </Route>

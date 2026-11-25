@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 /** Табы детальной страницы: значение таба и сегмент URL после ID. */
 const tabs = [
   { value: 'main', label: 'Главная', segment: '' },
+  { value: 'personal', label: 'Персональные данные', segment: 'personal' },
   { value: 'experience', label: 'Опыт', segment: 'experience' },
   { value: 'stats', label: 'Статистика', segment: 'stats' },
 ] as const;
