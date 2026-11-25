@@ -36,6 +36,15 @@ export function listResumes(options: ListResumesOptions = {}): ResumeListItem[] 
   return rows.map(toListItem);
 }
 
+/** Возвращает резюме по ID или null, если записи нет. */
+export function getResumeById(id: number): ResumeListItem | null {
+  const row = getDb()
+    .prepare('SELECT id, name, archive FROM resume WHERE id = ?')
+    .get(id) as unknown as ResumeRow | undefined;
+
+  return row ? toListItem(row) : null;
+}
+
 /** Создаёт резюме и возвращает сохранённую запись. */
 export function createResume(name: string): ResumeListItem {
   const result = getDb().prepare('INSERT INTO resume (name) VALUES (?)').run(name);
