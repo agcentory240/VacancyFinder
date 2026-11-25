@@ -6,3 +6,8 @@ export interface ResumeListItem {
   name: string;
   archive: boolean;
 }
+
+/** Тело запроса `POST /resume` — создание резюме. */
+export interface ResumeCreateInput {
+  name: string;
+}

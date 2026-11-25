@@ -63,6 +63,8 @@ erDiagram
 | `archive` | INTEGER | NOT NULL DEFAULT 0, CHECK IN (0, 1) | Признак архива, в API — `boolean` |
 
 API: `GET /resume` → `[{ id, name, archive }]`, сортировка по `id DESC`.
+`POST /resume` с телом `{ name: string }` → `201` и созданная запись `{ id, name, archive }`;
+`name` обрезается по краям, пустое значение даёт `400` с телом `{ ok: false, error }`.
 При переходе к целевой модели `resumes`/`resume_profiles` таблица `resume` расширяется
 новыми миграциями (переименование и перенос данных — отдельными шагами).
 

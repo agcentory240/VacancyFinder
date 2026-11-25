@@ -11,10 +11,9 @@ export function ResumeList() {
   const { items, status, error } = useAppSelector((state) => state.resumes);
 
   useEffect(() => {
-    if (status === 'idle') {
-      void dispatch(fetchResumes());
-    }
-  }, [dispatch, status]);
+    // Перечитываем список при каждом открытии экрана: резюме могло быть создано только что.
+    void dispatch(fetchResumes());
+  }, [dispatch]);
 
   return (
     <section className="space-y-6 p-6">

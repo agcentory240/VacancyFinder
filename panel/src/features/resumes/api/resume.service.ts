@@ -1,15 +1,28 @@
 // Сервис резюме: сетевые вызовы без состояния и без Redux.
-import type { ResumeListItem } from '@shared';
+import type { ResumeCreateInput, ResumeListItem } from '@shared';
 
 import { API_URL } from '@/lib/config';
 
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`);
+/** Достаёт сообщение об ошибке из ответа сервера `{ ok: false, error }`. */
+async function readErrorMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { error?: unknown };
+
+    if (typeof body.error === 'string' && body.error.trim()) {
+      return body.error;
+    }
+  } catch {
+    // Тело не JSON — используем статус.
+  }
+
+  return `Запрос не выполнен: ${response.status} ${response.statusText}`.trim();
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, init);
 
   if (!response.ok) {
-    throw new Error(
-      `Запрос не выполнен: ${response.status} ${response.statusText}`.trim(),
-    );
+    throw new Error(await readErrorMessage(response));
   }
 
   return (await response.json()) as T;
@@ -18,6 +31,15 @@ async function getJson<T>(path: string): Promise<T> {
 export const resumeService = {
   /** Загружает список резюме с сервера. */
   getList(): Promise<ResumeListItem[]> {
-    return getJson<ResumeListItem[]>('/resume');
+    return request<ResumeListItem[]>('/resume');
+  },
+
+  /** Создаёт резюме и возвращает сохранённую запись. */
+  create(input: ResumeCreateInput): Promise<ResumeListItem> {
+    return request<ResumeListItem>('/resume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
   },
 };

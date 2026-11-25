@@ -2,11 +2,13 @@
 import express from 'express';
 import { closeHhBrowser, getHhContext, openHhLogin } from '../parsers/hh/login-hh.js';
 import { migrate } from './db/migrate.js';
-import { listResumes } from './db/repositories/resume.repository.js';
+import { createResume, listResumes } from './db/repositories/resume.repository.js';
 
 const PORT = 4999;
 
 const app = express();
+
+app.use(express.json());
 
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
@@ -28,6 +30,25 @@ app.get('/', (_req, res) => {
 app.get('/resume', (_req, res) => {
   try {
     res.json(listResumes());
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+app.post('/resume', (req, res) => {
+  const rawName: unknown = (req.body as { name?: unknown } | undefined)?.name;
+  const name = typeof rawName === 'string' ? rawName.trim() : '';
+
+  if (!name) {
+    res.status(400).json({ ok: false, error: 'Название резюме обязательно' });
+    return;
+  }
+
+  try {
+    res.status(201).json(createResume(name));
   } catch (error) {
     res.status(500).json({
       ok: false,
