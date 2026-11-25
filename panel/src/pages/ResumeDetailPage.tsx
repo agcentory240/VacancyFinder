@@ -90,23 +90,28 @@ export function ResumeDetailPage() {
       ) : null}
 
       {resume ? (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden ">
+        <div className="flex min-h-0 flex-1 overflow-hidden">
           <Tabs
             value={activeTab}
             onValueChange={handleTabChange}
-            className="flex min-h-0 flex-1 flex-col gap-1"
+            orientation="vertical"
+            className="flex min-h-0 flex-1 flex-row items-start gap-4"
           >
-            <div className="px-4 pt-1 pb-1 rounded-xl border bg-card shadow-xs">
-              <TabsList>
+            <div className="w-64 shrink-0 rounded-xl border bg-card p-2 shadow-xs">
+              <TabsList className="flex h-auto w-full flex-col items-stretch justify-start gap-1 bg-transparent p-0">
                 {tabs.map((tab) => (
-                  <TabsTrigger key={tab.value} value={tab.value}>
+                  <TabsTrigger
+                    key={tab.value}
+                    value={tab.value}
+                    className="h-auto w-full flex-none justify-start whitespace-normal px-3 py-2 text-left"
+                  >
                     {tab.label}
                   </TabsTrigger>
                 ))}
               </TabsList>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-auto p-4 rounded-xl border bg-card shadow-xs">
+            <div className="min-h-0 flex-1 overflow-auto rounded-xl border bg-card p-4 shadow-xs">
               <Outlet />
             </div>
           </Tabs>
