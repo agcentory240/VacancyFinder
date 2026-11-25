@@ -12,7 +12,9 @@ export function ResumeDetailPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Редактирование резюме</h1>
         <p className="text-sm text-muted-foreground">ID: {id}</p>
       </div>
-
+      <Button variant="ghost" onClick={() => navigate('/resume/list')}>
+        Назад к списку
+      </Button>
       <div className="rounded-xl border bg-card p-4 shadow-xs">
         <p className="text-sm font-medium">Форма редактирования в разработке</p>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -20,9 +22,7 @@ export function ResumeDetailPage() {
         </p>
       </div>
 
-      <Button variant="ghost" onClick={() => navigate('/resume/list')}>
-        Назад к списку
-      </Button>
+
     </section>
   );
 }
