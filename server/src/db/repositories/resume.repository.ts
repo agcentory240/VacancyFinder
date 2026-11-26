@@ -204,6 +204,104 @@ export function updateResumeName(id: number, name: string): ResumeListItem | nul
   return updateResume(id, { name });
 }
 
+/** Суффикс названия копии: «(Копия от 25.11.2026 23:45)». */
+function copySuffix(now: Date = new Date()): string {
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  const date = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()}`;
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+  return `(Копия от ${date} ${time})`;
+}
+
+/** Дочерние таблицы резюме и колонки, которые копируются вместе с `resume_id`. */
+const CHILD_TABLES = [
+  { table: 'resume_languages', columns: ['language', 'level'] },
+  { table: 'resume_educations', columns: ['name', 'specialty', 'level', 'graduation_year'] },
+  { table: 'resume_courses', columns: ['name', 'organization', 'specialty', 'graduation_year'] },
+  { table: 'resume_skills', columns: ['name'] },
+  {
+    table: 'resume_projects',
+    columns: ['name', 'url', 'description', 'stack', 'role', 'ai_description'],
+  },
+  {
+    table: 'resume_experiences',
+    columns: [
+      'position',
+      'company',
+      'title',
+      'start_month',
+      'start_year',
+      'end_month',
+      'end_year',
+      'responsibilities',
+      'achievements',
+      'ai_description',
+      'stack',
+    ],
+  },
+] as const;
+
+/**
+ * Полностью клонирует резюме и все связанные записи в одной транзакции.
+ * Копия всегда активна (`archive = 0`), к названию добавляется «(Копия от дата время)».
+ * Возвращает созданную карточку или null, если исходного резюме нет.
+ */
+export function duplicateResume(id: number): ResumeListItem | null {
+  const db = getDb();
+
+  const source = db
+    .prepare(`SELECT ${RESUME_COLUMNS} FROM resume WHERE id = ?`)
+    .get(id) as unknown as ResumeRow | undefined;
+
+  if (!source) {
+    return null;
+  }
+
+  let newId: number;
+
+  db.exec('BEGIN');
+  try {
+    const result = db
+      .prepare(
+        `INSERT INTO resume (
+           name, last_name, first_name, middle_name, city, age,
+           contact_whatsapp, contact_telegram, contact_email, contact_phone, contact_max, archive
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      )
+      .run(
+        `${source.name} ${copySuffix()}`,
+        source.last_name,
+        source.first_name,
+        source.middle_name,
+        source.city,
+        source.age,
+        source.contact_whatsapp,
+        source.contact_telegram,
+        source.contact_email,
+        source.contact_phone,
+        source.contact_max,
+      );
+
+    newId = Number(result.lastInsertRowid);
+
+    for (const { table, columns } of CHILD_TABLES) {
+      const list = columns.join(', ');
+
+      db.prepare(
+        `INSERT INTO ${table} (resume_id, ${list})
+         SELECT ?, ${list} FROM ${table} WHERE resume_id = ?`,
+      ).run(newId, id);
+    }
+
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+
+  return getResumeById(newId);
+}
+
 /** Переводит резюме в архив или возвращает из него. Возвращает null, если записи нет. */
 export function setResumeArchive(id: number, archive: boolean): ResumeListItem | null {
   return updateResume(id, { archive });

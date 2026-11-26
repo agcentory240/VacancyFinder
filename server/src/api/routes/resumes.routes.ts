@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import {
   createResume,
+  duplicateResume,
   getResumeById,
   listResumes,
   updateResume,
@@ -110,6 +111,28 @@ resumesRouter.get('/resume/:resume_id', (req, res) => {
     }
 
     res.json(resume);
+  } catch (error) {
+    res.status(500).json({ ok: false, error: errorMessage(error) });
+  }
+});
+
+resumesRouter.post('/dublicate-resume/:resume_id', (req, res) => {
+  const id = Number(req.params.resume_id);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+    return;
+  }
+
+  try {
+    const copy = duplicateResume(id);
+
+    if (!copy) {
+      res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+      return;
+    }
+
+    res.status(201).json(copy);
   } catch (error) {
     res.status(500).json({ ok: false, error: errorMessage(error) });
   }

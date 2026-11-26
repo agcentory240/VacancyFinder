@@ -74,6 +74,13 @@ export const resumeService = {
     });
   },
 
+  /** Клонирует резюме со всеми связанными записями и возвращает копию. */
+  duplicate(id: number): Promise<ResumeListItem> {
+    return request<ResumeListItem>(`/dublicate-resume/${id}`, {
+      method: 'POST',
+    });
+  },
+
   /** Обновляет название резюме и возвращает сохранённую запись. */
   updateName(id: number, input: ResumeUpdateInput): Promise<ResumeListItem> {
     return request<ResumeListItem>(`/resume/${id}`, {

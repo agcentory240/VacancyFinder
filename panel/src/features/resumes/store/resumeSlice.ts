@@ -31,6 +31,9 @@ export interface ResumeState {
   error: string | null;
   isCreating: boolean;
   createError: string | null;
+  /** Идёт клонирование резюме. */
+  isDuplicating: boolean;
+  duplicateError: string | null;
   /** Показывать архивные резюме. Состояние сохраняется в localStorage. */
   showArchive: boolean;
   /** Детальное резюме текущей страницы. */
@@ -110,6 +113,8 @@ const initialState: ResumeState = {
   error: null,
   isCreating: false,
   createError: null,
+  isDuplicating: false,
+  duplicateError: null,
   showArchive: localStorageService.getBoolean(storageKeys.resumesShowArchive),
   detail: null,
   detailStatus: 'idle',
@@ -198,6 +203,19 @@ export const createResume = createAsyncThunk<
     return rejectWithValue(
       error instanceof Error ? error.message : 'Не удалось сохранить резюме',
     );
+  }
+});
+
+/** Клонирует резюме со всеми связанными записями. */
+export const duplicateResume = createAsyncThunk<
+  ResumeListItem,
+  number,
+  { rejectValue: string }
+>('resumes/duplicate', async (id, { rejectWithValue }) => {
+  try {
+    return await resumeService.duplicate(id);
+  } catch (error) {
+    return rejectWithValue(error instanceof Error ? error.message : 'Не удалось скопировать резюме');
   }
 });
 
@@ -528,6 +546,10 @@ const resumeSlice = createSlice({
     clearArchiveError(state) {
       state.archiveError = null;
     },
+    /** Сбрасывает ошибку клонирования резюме. */
+    clearDuplicateError(state) {
+      state.duplicateError = null;
+    },
     /** Сбрасывает ошибку сохранения языков. */
     clearLanguagesError(state) {
       state.languagesError = null;
@@ -597,6 +619,18 @@ const resumeSlice = createSlice({
       .addCase(createResume.rejected, (state, action) => {
         state.isCreating = false;
         state.createError = action.payload ?? 'Не удалось сохранить резюме';
+      })
+      .addCase(duplicateResume.pending, (state) => {
+        state.isDuplicating = true;
+        state.duplicateError = null;
+      })
+      .addCase(duplicateResume.fulfilled, (state, action) => {
+        state.isDuplicating = false;
+        state.items = [action.payload, ...state.items];
+      })
+      .addCase(duplicateResume.rejected, (state, action) => {
+        state.isDuplicating = false;
+        state.duplicateError = action.payload ?? 'Не удалось скопировать резюме';
       })
       .addCase(updateResumeName.pending, (state) => {
         state.isUpdating = true;
@@ -919,6 +953,7 @@ export const {
   clearUpdateError,
   clearProfileError,
   clearArchiveError,
+  clearDuplicateError,
   clearLanguagesError,
   clearEducationsError,
   clearCoursesError,
