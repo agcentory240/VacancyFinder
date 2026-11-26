@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -102,13 +102,17 @@ export function ResumeDetailPage() {
             <div className="w-64 shrink-0 rounded-xl border bg-card p-2 shadow-xs">
               <TabsList className="flex h-auto w-full flex-col items-stretch justify-start gap-1 bg-transparent p-0">
                 {tabs.map((tab) => (
-                  <TabsTrigger
-                    key={tab.value}
-                    value={tab.value}
-                    className="h-auto w-full flex-none justify-start whitespace-normal px-3 py-2 text-left"
-                  >
-                    {tab.label}
-                  </TabsTrigger>
+                  <Fragment key={tab.value}>
+                    {tab.value === 'main' || tab.value === 'stats' ? (
+                      <div role="separator" className="my-1 h-px w-full shrink-0 bg-border" />
+                    ) : null}
+                    <TabsTrigger
+                      value={tab.value}
+                      className="h-auto w-full flex-none justify-start whitespace-normal px-3 py-2 text-left"
+                    >
+                      {tab.label}
+                    </TabsTrigger>
+                  </Fragment>
                 ))}
               </TabsList>
             </div>
