@@ -16,6 +16,9 @@ coverage/
 *.db-shm
 data/
 
+# Сформированные markdown-файлы резюме
+resume/
+
 # Логи
 *.log
 npm-debug.log*

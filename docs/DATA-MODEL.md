@@ -70,6 +70,9 @@ erDiagram
 | `last_name` | TEXT | NOT NULL DEFAULT '' | Фамилия кандидата, обязательна при создании |
 | `first_name` | TEXT | NOT NULL DEFAULT '' | Имя кандидата, обязательно при создании |
 | `middle_name` | TEXT | NULL | Отчество |
+| `position` | TEXT | NOT NULL DEFAULT '' | Должность кандидата, обязательна при создании |
+| `specializations` | TEXT | NOT NULL DEFAULT '' | Специализации одной строкой через запятую, обязательны при создании |
+| `about` | TEXT | NOT NULL DEFAULT '' | Текст блока «Обо мне», обязателен при создании |
 | `city` | TEXT | NULL | Город |
 | `age` | INTEGER | NULL, CHECK 0..120 | Возраст |
 | `contact_whatsapp` | TEXT | NULL | Контакт WhatsApp |
@@ -79,8 +82,9 @@ erDiagram
 | `contact_max` | TEXT | NULL | Контакт MAX |
 | `archive` | INTEGER | NOT NULL DEFAULT 0, CHECK IN (0, 1) | Признак архива, в API — `boolean` |
 
-`last_name` и `first_name` добавлены как `NOT NULL DEFAULT ''` ради совместимости
-с существующими строками; требование непустых значений обеспечивается валидацией API.
+`last_name`, `first_name`, `position`, `specializations` и `about` добавлены как
+`NOT NULL DEFAULT ''` ради совместимости с существующими строками; требование непустых
+значений обеспечивается валидацией API.
 
 Карточка резюме в API (список и детальный ответ):
 
@@ -91,6 +95,9 @@ erDiagram
   "lastName": "Иванов",
   "firstName": "Иван",
   "middleName": "Иванович",
+  "position": "Backend-разработчик",
+  "specializations": "Node.js, TypeScript, PostgreSQL",
+  "about": "Опыт разработки серверных приложений более 5 лет.",
   "city": "Москва",
   "age": 32,
   "contactWhatsapp": "+7 900 000-00-00",
@@ -107,18 +114,20 @@ erDiagram
 без него — только активные (`archive = 0`).
 `GET /resume/:id` → карточка или `404` `{ ok: false, error }`.
 
-`POST /resume` — создание. Обязательные поля: `name`, `lastName`, `firstName`.
+`POST /resume` — создание. Обязательные поля: `name`, `lastName`, `firstName`,
+`position`, `specializations`, `about`.
 Опциональные: `middleName`, `city`, `age`, `contactWhatsapp`, `contactTelegram`,
 `contactEmail`, `contactPhone`, `contactMax` — пустая строка сохраняется как `null`,
 `age` — целое число `0..120` или `null`. Текстовые значения обрезаются по краям.
 Ответ `201` и созданная карточка; ошибки валидации — `400` `{ ok: false, error }`.
 
 `PATCH /resume/:id` — частичное обновление. Принимаются любые из полей
-`name`, `lastName`, `firstName`, `middleName`, `city`, `age`, `contactWhatsapp`,
-`contactTelegram`, `contactEmail`, `contactPhone`, `contactMax`, `archive`;
-передаются **только изменённые поля**, отсутствующие не изменяются.
-`lastName` и `firstName` нельзя очистить (пустое значение → `400`); для очистки
-опционального текстового поля передаётся `null` или пустая строка, для `age` — `null`.
+`name`, `lastName`, `firstName`, `position`, `specializations`, `about`, `middleName`,
+`city`, `age`, `contactWhatsapp`, `contactTelegram`, `contactEmail`, `contactPhone`,
+`contactMax`, `archive`; передаются **только изменённые поля**, отсутствующие
+не изменяются. `lastName`, `firstName`, `position`, `specializations` и `about`
+нельзя очистить (пустое значение → `400`); для очистки опционального текстового поля
+передаётся `null` или пустая строка, для `age` — `null`.
 Пустой набор полей, неверные типы, `age` вне `0..120` или не-boolean `archive` дают `400`;
 отсутствующая запись — `404`. Успех — `200` и обновлённая карточка.
 

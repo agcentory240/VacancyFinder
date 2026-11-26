@@ -8,6 +8,9 @@ export interface ResumeListItem {
   lastName: string;
   firstName: string;
   middleName: string | null;
+  position: string;
+  specializations: string;
+  about: string;
   city: string | null;
   age: number | null;
   contactWhatsapp: string | null;
@@ -24,6 +27,9 @@ interface ResumeRow {
   last_name: string;
   first_name: string;
   middle_name: string | null;
+  position: string;
+  specializations: string;
+  about: string;
   city: string | null;
   age: number | null;
   contact_whatsapp: string | null;
@@ -41,6 +47,9 @@ const RESUME_COLUMNS = [
   'last_name',
   'first_name',
   'middle_name',
+  'position',
+  'specializations',
+  'about',
   'city',
   'age',
   'contact_whatsapp',
@@ -58,6 +67,9 @@ function toListItem(row: ResumeRow): ResumeListItem {
     lastName: row.last_name,
     firstName: row.first_name,
     middleName: row.middle_name,
+    position: row.position,
+    specializations: row.specializations,
+    about: row.about,
     city: row.city,
     age: row.age === null ? null : Number(row.age),
     contactWhatsapp: row.contact_whatsapp,
@@ -97,6 +109,10 @@ export interface CreateResumeInput {
   name: string;
   lastName: string;
   firstName: string;
+  /** Обязательно в API; в репозитории допускается пустое значение для совместимости. */
+  position?: string;
+  specializations?: string;
+  about?: string;
   middleName?: string | null;
   city?: string | null;
   age?: number | null;
@@ -112,15 +128,18 @@ export function createResume(input: CreateResumeInput): ResumeListItem {
   const result = getDb()
     .prepare(
       `INSERT INTO resume (
-         name, last_name, first_name, middle_name, city, age,
-         contact_whatsapp, contact_telegram, contact_email, contact_phone, contact_max
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         name, last_name, first_name, middle_name, position, specializations, about,
+         city, age, contact_whatsapp, contact_telegram, contact_email, contact_phone, contact_max
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       input.name,
       input.lastName,
       input.firstName,
       input.middleName ?? null,
+      input.position ?? '',
+      input.specializations ?? '',
+      input.about ?? '',
       input.city ?? null,
       input.age ?? null,
       input.contactWhatsapp ?? null,
@@ -143,6 +162,9 @@ export interface ResumePatch {
   name?: string;
   lastName?: string;
   firstName?: string;
+  position?: string;
+  specializations?: string;
+  about?: string;
   middleName?: string | null;
   city?: string | null;
   age?: number | null;
@@ -158,6 +180,9 @@ const PATCH_COLUMNS: Record<keyof ResumePatch, string> = {
   name: 'name',
   lastName: 'last_name',
   firstName: 'first_name',
+  position: 'position',
+  specializations: 'specializations',
+  about: 'about',
   middleName: 'middle_name',
   city: 'city',
   age: 'age',
@@ -264,15 +289,19 @@ export function duplicateResume(id: number): ResumeListItem | null {
     const result = db
       .prepare(
         `INSERT INTO resume (
-           name, last_name, first_name, middle_name, city, age,
-           contact_whatsapp, contact_telegram, contact_email, contact_phone, contact_max, archive
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+           name, last_name, first_name, middle_name, position, specializations, about,
+           city, age, contact_whatsapp, contact_telegram, contact_email, contact_phone,
+           contact_max, archive
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
       )
       .run(
         `${source.name} ${copySuffix()}`,
         source.last_name,
         source.first_name,
         source.middle_name,
+        source.position,
+        source.specializations,
+        source.about,
         source.city,
         source.age,
         source.contact_whatsapp,

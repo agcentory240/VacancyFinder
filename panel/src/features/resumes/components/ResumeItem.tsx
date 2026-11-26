@@ -6,7 +6,18 @@ import { toast } from 'sonner';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { cn } from '@/lib/utils';
 import { Button } from '@/shared/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog';
+import { Markdown } from '@/shared/ui/markdown';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 
+import { resumeService } from '../api/resume.service';
 import { clearDuplicateError, duplicateResume } from '../store/resumeSlice';
 
 interface ResumeItemProps {
@@ -20,6 +31,10 @@ export function ResumeItem({ item }: ResumeItemProps) {
 
   const [isCopyOpen, setIsCopyOpen] = useState(false);
   const copyDialogRef = useRef<HTMLDialogElement>(null);
+
+  const [isMarkdownLoading, setIsMarkdownLoading] = useState(false);
+  const [isMarkdownOpen, setIsMarkdownOpen] = useState(false);
+  const [markdown, setMarkdown] = useState<string | null>(null);
 
   useEffect(() => {
     const dialog = copyDialogRef.current;
@@ -62,6 +77,57 @@ export function ResumeItem({ item }: ResumeItemProps) {
     }
   }
 
+  /** Запрашивает у сервера генерацию файла resume/<id>/my_resume.MD. */
+  async function requestMarkdown(): Promise<string | null> {
+    setIsMarkdownLoading(true);
+
+    try {
+      const result = await resumeService.getMarkdown(item.id);
+
+      setMarkdown(result.markdown);
+
+      return result.markdown;
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Не удалось сформировать markdown резюме',
+      );
+
+      return null;
+    } finally {
+      setIsMarkdownLoading(false);
+    }
+  }
+
+  async function handleViewMarkdown() {
+    if (await requestMarkdown()) {
+      setIsMarkdownOpen(true);
+    }
+  }
+
+  function downloadMarkdown(value: string) {
+    const blob = new Blob([value], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = 'my_resume.MD';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleDownloadMarkdown() {
+    const value = await requestMarkdown();
+
+    if (!value) {
+      return;
+    }
+
+    downloadMarkdown(value);
+    toast.success(`Файл resume/${item.id}/my_resume.MD сформирован и скачан`);
+  }
+
   return (
     <div className="flex items-start justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs">
       <div className="min-w-0 space-y-1">
@@ -74,7 +140,7 @@ export function ResumeItem({ item }: ResumeItemProps) {
         <p className="text-xs text-muted-foreground">ID: {item.id}</p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
         <Button
           type="button"
           variant="outline"
@@ -95,6 +161,26 @@ export function ResumeItem({ item }: ResumeItemProps) {
           }}
         >
           Копировать
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isMarkdownLoading}
+          onClick={() => void handleViewMarkdown()}
+        >
+          Смотреть MD
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isMarkdownLoading}
+          onClick={() => void handleDownloadMarkdown()}
+        >
+          {isMarkdownLoading ? 'Формирование…' : 'Скачать MD'}
         </Button>
 
         <span
@@ -141,6 +227,56 @@ export function ResumeItem({ item }: ResumeItemProps) {
           </div>
         </div>
       </dialog>
+
+      <Dialog open={isMarkdownOpen} onOpenChange={setIsMarkdownOpen}>
+        <DialogContent className="sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Резюме «{item.name}» в формате Markdown</DialogTitle>
+            <DialogDescription>
+              Файл перезаписывается при каждом нажатии: resume/{item.id}/my_resume.MD
+            </DialogDescription>
+          </DialogHeader>
+
+          {markdown ? (
+            <Tabs defaultValue="preview">
+              <TabsList className="w-fit">
+                <TabsTrigger value="preview">Превью</TabsTrigger>
+                <TabsTrigger value="code">Код MD</TabsTrigger>
+              </TabsList>
+              <TabsContent
+                value="preview"
+                className="max-h-[60vh] overflow-auto rounded-md border p-4"
+              >
+                <Markdown>{markdown}</Markdown>
+              </TabsContent>
+              <TabsContent
+                value="code"
+                className="max-h-[60vh] overflow-auto rounded-md border bg-muted/40 p-4"
+              >
+                <pre className="font-mono text-xs break-words whitespace-pre-wrap">{markdown}</pre>
+              </TabsContent>
+            </Tabs>
+          ) : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!markdown}
+              onClick={() => {
+                if (markdown) {
+                  downloadMarkdown(markdown);
+                }
+              }}
+            >
+              Скачать MD
+            </Button>
+            <Button type="button" onClick={() => setIsMarkdownOpen(false)}>
+              Закрыть
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

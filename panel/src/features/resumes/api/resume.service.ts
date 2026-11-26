@@ -16,6 +16,7 @@ import type {
   ResumeLanguagesReplaceInput,
   ResumeListItem,
   ResumeListQuery,
+  ResumeMarkdownResult,
   ResumeProject,
   ResumeProjectInput,
   ResumeProjectsReplaceInput,
@@ -63,6 +64,11 @@ export const resumeService = {
   /** Загружает детальное резюме по ID. */
   getById(id: number): Promise<ResumeListItem> {
     return request<ResumeListItem>(`/resume/${id}`);
+  },
+
+  /** Формирует на сервере файл markdown резюме и возвращает его содержимое. */
+  getMarkdown(id: number): Promise<ResumeMarkdownResult> {
+    return request<ResumeMarkdownResult>(`/resume/${id}/markdown`);
   },
 
   /** Создаёт резюме и возвращает сохранённую запись. */

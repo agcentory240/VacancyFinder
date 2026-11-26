@@ -8,6 +8,7 @@ import {
   updateResume,
   type ResumePatch,
 } from '../../db/repositories/resume.repository.js';
+import { writeResumeMarkdownFile } from '../../services/resume-markdown.js';
 
 export const resumesRouter = Router();
 
@@ -116,6 +117,29 @@ resumesRouter.get('/resume/:resume_id', (req, res) => {
   }
 });
 
+resumesRouter.get('/resume/:resume_id/markdown', (req, res) => {
+  const id = Number(req.params.resume_id);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+    return;
+  }
+
+  try {
+    // Файл перезаписывается при каждом вызове — предыдущая версия не сохраняется.
+    const file = writeResumeMarkdownFile(id);
+
+    if (!file) {
+      res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+      return;
+    }
+
+    res.json({ ok: true, path: file.path, markdown: file.markdown });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: errorMessage(error) });
+  }
+});
+
 resumesRouter.post('/dublicate-resume/:resume_id', (req, res) => {
   const id = Number(req.params.resume_id);
 
@@ -144,6 +168,9 @@ resumesRouter.post('/resume', (req, res) => {
   const name = readRequiredText(body.name);
   const lastName = readRequiredText(body.lastName);
   const firstName = readRequiredText(body.firstName);
+  const position = readRequiredText(body.position);
+  const specializations = readRequiredText(body.specializations);
+  const about = readRequiredText(body.about);
 
   if (!name) {
     res.status(400).json({ ok: false, error: 'Название резюме обязательно' });
@@ -157,6 +184,21 @@ resumesRouter.post('/resume', (req, res) => {
 
   if (!firstName) {
     res.status(400).json({ ok: false, error: 'Укажите имя' });
+    return;
+  }
+
+  if (!position) {
+    res.status(400).json({ ok: false, error: 'Укажите должность' });
+    return;
+  }
+
+  if (!specializations) {
+    res.status(400).json({ ok: false, error: 'Укажите специализации' });
+    return;
+  }
+
+  if (!about) {
+    res.status(400).json({ ok: false, error: 'Заполните блок «Обо мне»' });
     return;
   }
 
@@ -190,6 +232,9 @@ resumesRouter.post('/resume', (req, res) => {
       name,
       lastName,
       firstName,
+      position,
+      specializations,
+      about,
       ...optional,
       ...(age.value !== undefined ? { age: age.value } : {}),
     });
@@ -242,6 +287,25 @@ resumesRouter.patch('/resume/:resume_id', (req, res) => {
     }
 
     patch.firstName = firstName;
+  }
+
+  for (const [field, message] of [
+    ['position', 'Должность не может быть пустой'],
+    ['specializations', 'Специализации не могут быть пустыми'],
+    ['about', 'Блок «Обо мне» не может быть пустым'],
+  ] as const) {
+    if (body[field] === undefined) {
+      continue;
+    }
+
+    const value = readRequiredText(body[field]);
+
+    if (!value) {
+      res.status(400).json({ ok: false, error: message });
+      return;
+    }
+
+    patch[field] = value;
   }
 
   for (const field of OPTIONAL_TEXT_FIELDS) {

@@ -10,6 +10,12 @@ export interface ResumeListItem {
   /** Имя кандидата (обязательно при создании). */
   firstName: string;
   middleName: string | null;
+  /** Должность кандидата (обязательна при создании). */
+  position: string;
+  /** Специализации одной строкой через запятую (обязательны при создании). */
+  specializations: string;
+  /** Текст блока «Обо мне» (обязателен при создании). */
+  about: string;
   city: string | null;
   age: number | null;
   contactWhatsapp: string | null;
@@ -31,6 +37,12 @@ export interface ResumeCreateInput {
   name: string;
   lastName: string;
   firstName: string;
+  /** Должность кандидата (обязательна). */
+  position: string;
+  /** Специализации одной строкой через запятую (обязательны). */
+  specializations: string;
+  /** Текст блока «Обо мне» (обязателен). */
+  about: string;
   middleName?: string | null;
   city?: string | null;
   age?: number | null;
@@ -49,6 +61,12 @@ export interface ResumeUpdateInput {
   name?: string;
   lastName?: string;
   firstName?: string;
+  /** Должность; очистить нельзя (пустое значение → 400). */
+  position?: string;
+  /** Специализации через запятую; очистить нельзя (пустое значение → 400). */
+  specializations?: string;
+  /** Блок «Обо мне»; очистить нельзя (пустое значение → 400). */
+  about?: string;
   middleName?: string | null;
   city?: string | null;
   age?: number | null;
@@ -307,4 +325,13 @@ export interface ResumeSkillInput {
 /** Тело запроса `PUT /resume/:id/skills` — замена списка навыков целиком. */
 export interface ResumeSkillsReplaceInput {
   skills: ResumeSkillInput[];
+}
+
+/** Ответ `GET /resume/:id/markdown` — markdown резюме и путь к сформированному файлу. */
+export interface ResumeMarkdownResult {
+  ok: true;
+  /** Путь к файлу относительно корня проекта: `resume/<id>/my_resume.MD`. */
+  path: string;
+  /** Сформированный markdown-текст резюме. */
+  markdown: string;
 }

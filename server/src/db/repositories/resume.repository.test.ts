@@ -4,9 +4,15 @@ process.env.DB_PATH = ':memory:';
 
 const { migrate } = await import('../migrate.js');
 const { closeDb } = await import('../client.js');
-const { createResume, getResumeById, listResumes, setResumeArchive, updateResume } = await import(
-  './resume.repository.js'
-);
+const { createResume, duplicateResume, getResumeById, listResumes, setResumeArchive, updateResume } =
+  await import('./resume.repository.js');
+
+/** Обязательные текстовые поля резюме. */
+const requiredText = {
+  position: 'Backend-разработчик',
+  specializations: 'Node.js, TypeScript',
+  about: 'Опыт разработки серверных приложений.',
+};
 
 beforeAll(() => {
   migrate();
@@ -23,6 +29,7 @@ describe('resume repository', () => {
       lastName: 'Иванов',
       firstName: 'Иван',
       middleName: 'Иванович',
+      ...requiredText,
       city: 'Москва',
       age: 32,
       contactWhatsapp: '+7 900 000-00-00',
@@ -37,6 +44,9 @@ describe('resume repository', () => {
       lastName: 'Иванов',
       firstName: 'Иван',
       middleName: 'Иванович',
+      position: 'Backend-разработчик',
+      specializations: 'Node.js, TypeScript',
+      about: 'Опыт разработки серверных приложений.',
       city: 'Москва',
       age: 32,
       contactWhatsapp: '+7 900 000-00-00',
@@ -49,7 +59,12 @@ describe('resume repository', () => {
   });
 
   it('fills optional fields with null when omitted', () => {
-    const created = createResume({ name: 'Frontend', lastName: 'Петров', firstName: 'Пётр' });
+    const created = createResume({
+      name: 'Frontend',
+      lastName: 'Петров',
+      firstName: 'Пётр',
+      ...requiredText,
+    });
 
     expect(created.middleName).toBeNull();
     expect(created.city).toBeNull();
@@ -58,7 +73,13 @@ describe('resume repository', () => {
   });
 
   it('returns new fields in the list', () => {
-    const created = createResume({ name: 'QA', lastName: 'Сидоров', firstName: 'Сидор', city: 'Казань' });
+    const created = createResume({
+      name: 'QA',
+      lastName: 'Сидоров',
+      firstName: 'Сидор',
+      ...requiredText,
+      city: 'Казань',
+    });
     const found = listResumes().find((item) => item.id === created.id);
 
     expect(found).toBeDefined();
@@ -72,6 +93,7 @@ describe('resume repository', () => {
       name: 'DevOps',
       lastName: 'Козлов',
       firstName: 'Кирилл',
+      ...requiredText,
       city: 'Пермь',
       age: 30,
     });
@@ -86,11 +108,31 @@ describe('resume repository', () => {
     expect(updated?.age).toBe(30);
   });
 
+  it('updates position, specializations and about', () => {
+    const created = createResume({
+      name: 'Fullstack',
+      lastName: 'Морозов',
+      firstName: 'Максим',
+      ...requiredText,
+    });
+
+    const updated = updateResume(created.id, {
+      position: 'Fullstack-разработчик',
+      specializations: 'React, Node.js',
+      about: 'Обновлённый текст обо мне.',
+    });
+
+    expect(updated?.position).toBe('Fullstack-разработчик');
+    expect(updated?.specializations).toBe('React, Node.js');
+    expect(updated?.about).toBe('Обновлённый текст обо мне.');
+  });
+
   it('clears optional fields with null', () => {
     const created = createResume({
       name: 'Analyst',
       lastName: 'Новиков',
       firstName: 'Никита',
+      ...requiredText,
       middleName: 'Николаевич',
       age: 41,
     });
@@ -102,7 +144,12 @@ describe('resume repository', () => {
   });
 
   it('returns the current state for an empty patch', () => {
-    const created = createResume({ name: 'Lead', lastName: 'Орлов', firstName: 'Олег' });
+    const created = createResume({
+      name: 'Lead',
+      lastName: 'Орлов',
+      firstName: 'Олег',
+      ...requiredText,
+    });
     const updated = updateResume(created.id, {});
 
     expect(updated?.id).toBe(created.id);
@@ -114,7 +161,12 @@ describe('resume repository', () => {
   });
 
   it('toggles archive through the shared update', () => {
-    const created = createResume({ name: 'Archived', lastName: 'Белов', firstName: 'Борис' });
+    const created = createResume({
+      name: 'Archived',
+      lastName: 'Белов',
+      firstName: 'Борис',
+      ...requiredText,
+    });
 
     const archived = setResumeArchive(created.id, true);
     expect(archived?.archive).toBe(true);
@@ -124,5 +176,22 @@ describe('resume repository', () => {
     const restored = setResumeArchive(created.id, false);
     expect(restored?.archive).toBe(false);
     expect(getResumeById(created.id)?.archive).toBe(false);
+  });
+
+  it('copies position, specializations and about when duplicating', () => {
+    const created = createResume({
+      name: 'Copy source',
+      lastName: 'Титов',
+      firstName: 'Тимур',
+      ...requiredText,
+    });
+
+    const copy = duplicateResume(created.id);
+
+    expect(copy).not.toBeNull();
+    expect(copy?.id).not.toBe(created.id);
+    expect(copy?.position).toBe(requiredText.position);
+    expect(copy?.specializations).toBe(requiredText.specializations);
+    expect(copy?.about).toBe(requiredText.about);
   });
 });

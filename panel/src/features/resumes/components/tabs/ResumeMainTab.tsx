@@ -8,17 +8,25 @@ import { Input } from '@/shared/ui/input';
 
 import {
   clearArchiveError,
+  clearProfileError,
   clearUpdateError,
   updateResumeArchive,
   updateResumeName,
+  updateResumeProfile,
 } from '../../store/resumeSlice';
 
 export function ResumeMainTab() {
   const { id } = useParams<{ id: string }>();
   const dispatch = useAppDispatch();
-  const { detail, isUpdating, updateError, isArchiving, archiveError } = useAppSelector(
-    (state) => state.resumes,
-  );
+  const {
+    detail,
+    isUpdating,
+    updateError,
+    isArchiving,
+    archiveError,
+    isSavingProfile,
+    profileError,
+  } = useAppSelector((state) => state.resumes);
 
   const resumeId = Number(id);
   const resume = detail && detail.id === resumeId ? detail : null;
@@ -26,6 +34,12 @@ export function ResumeMainTab() {
   const [isEditing, setIsEditing] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  /** Редактирование должности и специализаций. */
+  const [isSummaryEditing, setIsSummaryEditing] = useState(false);
+  const [draftPosition, setDraftPosition] = useState('');
+  const [draftSpecializations, setDraftSpecializations] = useState('');
+  const [summaryValidationError, setSummaryValidationError] = useState<string | null>(null);
   /** Название, ожидающее подтверждения в диалоге. */
   const [pendingName, setPendingName] = useState<string | null>(null);
   /** Целевой статус архива, ожидающий подтверждения в диалоге. */
@@ -116,6 +130,66 @@ export function ResumeMainTab() {
     }
   }
 
+  /** Приводит специализации к единому виду: через запятую с пробелом. */
+  function normalizeSpecializations(value: string): string {
+    return value
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  function startSummaryEditing() {
+    setDraftPosition(resume?.position ?? '');
+    setDraftSpecializations(resume?.specializations ?? '');
+    setSummaryValidationError(null);
+    dispatch(clearProfileError());
+    setIsSummaryEditing(true);
+  }
+
+  function cancelSummaryEditing() {
+    setIsSummaryEditing(false);
+    setSummaryValidationError(null);
+  }
+
+  async function handleSummarySave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!resume) {
+      return;
+    }
+
+    const position = draftPosition.trim();
+    const specializations = normalizeSpecializations(draftSpecializations);
+
+    if (!position) {
+      setSummaryValidationError('Укажите должность');
+      return;
+    }
+
+    if (!specializations) {
+      setSummaryValidationError('Укажите специализации через запятую');
+      return;
+    }
+
+    setSummaryValidationError(null);
+
+    if (position === resume.position && specializations === resume.specializations) {
+      setIsSummaryEditing(false);
+      return;
+    }
+
+    try {
+      await dispatch(
+        updateResumeProfile({ id: resume.id, input: { position, specializations } }),
+      ).unwrap();
+      toast.success('Должность и специализации обновлены');
+      setIsSummaryEditing(false);
+    } catch {
+      // Текст ошибки уже в state.resumes.profileError.
+    }
+  }
+
   async function handleArchiveConfirm() {
     if (!resume || pendingArchive === null) {
       return;
@@ -190,6 +264,92 @@ export function ResumeMainTab() {
               Изменить
             </Button>
           </div>
+        )}
+      </div>
+
+      <div className="space-y-2 border-t pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-medium">Должность и специализации</p>
+          {isSummaryEditing ? null : (
+            <Button type="button" size="sm" variant="outline" onClick={startSummaryEditing}>
+              Изменить
+            </Button>
+          )}
+        </div>
+
+        {isSummaryEditing ? (
+          <form className="max-w-xl space-y-3" onSubmit={handleSummarySave} noValidate>
+            <div className="space-y-2">
+              <label className="text-sm font-medium" htmlFor="resume-position">
+                Должность <span className="text-destructive">*</span>
+              </label>
+              <Input
+                id="resume-position"
+                name="position"
+                value={draftPosition}
+                required
+                autoComplete="organization-title"
+                placeholder="Например: Senior Frontend Developer"
+                disabled={isSavingProfile}
+                onChange={(event) => {
+                  setDraftPosition(event.target.value);
+                  setSummaryValidationError(null);
+                }}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium" htmlFor="resume-specializations">
+                Специализации <span className="text-destructive">*</span>
+              </label>
+              <Input
+                id="resume-specializations"
+                name="specializations"
+                value={draftSpecializations}
+                required
+                autoComplete="off"
+                placeholder="Например: Frontend, TypeScript, React"
+                disabled={isSavingProfile}
+                onChange={(event) => {
+                  setDraftSpecializations(event.target.value);
+                  setSummaryValidationError(null);
+                }}
+              />
+              <p className="text-xs text-muted-foreground">Перечисляйте через запятую.</p>
+            </div>
+
+            {summaryValidationError ?? profileError ? (
+              <p className="text-sm text-destructive">
+                {summaryValidationError ?? profileError}
+              </p>
+            ) : null}
+
+            <div className="flex items-center gap-2">
+              <Button type="submit" size="sm" disabled={isSavingProfile}>
+                {isSavingProfile ? 'Сохранение…' : 'Сохранить'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isSavingProfile}
+                onClick={cancelSummaryEditing}
+              >
+                Отмена
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <dl className="space-y-2 text-sm">
+            <div>
+              <dt className="text-xs text-muted-foreground">Должность</dt>
+              <dd>{resume?.position || '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Специализации</dt>
+              <dd>{resume?.specializations || '—'}</dd>
+            </div>
+          </dl>
         )}
       </div>
 
