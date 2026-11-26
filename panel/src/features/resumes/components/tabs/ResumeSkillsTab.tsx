@@ -1,22 +1,33 @@
-import type { ResumeSkill } from '@shared';
+import type { ResumeSkill, ResumeSkillInput } from '@shared';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button } from '@/shared/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog';
 import { Input } from '@/shared/ui/input';
 
 import {
   addResumeSkill,
+  clearSkillSuggestions,
   clearSkillsError,
   deleteResumeSkill,
   fetchResumeSkills,
+  saveResumeSkills,
+  suggestResumeSkills,
 } from '../../store/resumeSlice';
 
 const MAX_NAME_LENGTH = 100;
 
-/** Навыки резюме: чипсы с удалением и поле добавления с сохранением на сервере. */
+/** Навыки резюме: чипсы с удалением, поле добавления и определение навыков из резюме через ИИ. */
 export function ResumeSkillsTab() {
   const { id } = useParams<{ id: string }>();
   const dispatch = useAppDispatch();
@@ -28,6 +39,9 @@ export function ResumeSkillsTab() {
     isSavingSkill,
     saveSkillError,
     deletingSkillId,
+    skillSuggestions,
+    isSuggestingSkills,
+    suggestSkillsError,
   } = useAppSelector((state) => state.resumes);
 
   const resumeId = Number(id);
@@ -35,6 +49,13 @@ export function ResumeSkillsTab() {
 
   const [name, setName] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [isSuggestOpen, setSuggestOpen] = useState(false);
+  const [selectedNames, setSelectedNames] = useState<string[]>([]);
+
+  const existingNames = new Set(skills.map((skill) => skill.name.toLowerCase()));
+  const newSuggestions = skillSuggestions.filter(
+    (item) => !existingNames.has(item.name.toLowerCase()),
+  );
 
   useEffect(() => {
     if (isValidId) {
@@ -96,6 +117,74 @@ export function ResumeSkillsTab() {
     }
   }
 
+  async function handleSuggest() {
+    if (!isValidId || isSuggestingSkills) {
+      return;
+    }
+
+    setValidationError(null);
+    dispatch(clearSkillsError());
+    dispatch(clearSkillSuggestions());
+
+    try {
+      const result = await dispatch(suggestResumeSkills(resumeId)).unwrap();
+      const fresh = result.items.filter(
+        (item) => !skills.some((skill) => skill.name.toLowerCase() === item.name.toLowerCase()),
+      );
+
+      if (fresh.length === 0) {
+        toast.info('ИИ не нашёл новых навыков');
+        return;
+      }
+
+      setSelectedNames(fresh.map((item) => item.name));
+      setSuggestOpen(true);
+    } catch {
+      // Ошибка в state.resumes.suggestSkillsError.
+    }
+  }
+
+  function toggleSuggestion(itemName: string) {
+    setSelectedNames((prev) =>
+      prev.includes(itemName) ? prev.filter((value) => value !== itemName) : [...prev, itemName],
+    );
+  }
+
+  async function handleSaveSuggestions() {
+    if (!isValidId || selectedNames.length === 0) {
+      return;
+    }
+
+    const merged: ResumeSkillInput[] = [];
+    const seen = new Set<string>();
+
+    for (const skill of [
+      ...skills.map((item) => ({ name: item.name })),
+      ...selectedNames.map((item) => ({ name: item })),
+    ]) {
+      const key = skill.name.toLowerCase();
+
+      if (seen.has(key)) {
+        continue;
+      }
+
+      seen.add(key);
+      merged.push(skill);
+    }
+
+    dispatch(clearSkillsError());
+
+    try {
+      await dispatch(saveResumeSkills({ id: resumeId, input: { skills: merged } })).unwrap();
+      toast.success(`Добавлено навыков: ${selectedNames.length}`);
+      setSuggestOpen(false);
+      setSelectedNames([]);
+      dispatch(clearSkillSuggestions());
+    } catch {
+      // Текст ошибки уже в state.resumes.saveSkillError.
+    }
+  }
+
   const isLoading =
     skillsStatus === 'loading' || skillsStatus === 'idle' || skillsResumeId !== resumeId;
   const formError = validationError ?? skillsError ?? saveSkillError;
@@ -122,7 +211,18 @@ export function ResumeSkillsTab() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium">Навыки</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">Навыки</p>
+        <Button
+          type="button"
+          size="sm"
+          className="bg-blue-600 text-white hover:bg-blue-700"
+          disabled={isSuggestingSkills}
+          onClick={() => void handleSuggest()}
+        >
+          {isSuggestingSkills ? 'Определяем навыки…' : 'Определить навыки из резюме'}
+        </Button>
+      </div>
 
       {skills.length === 0 ? (
         <p className="text-sm text-muted-foreground">
@@ -168,6 +268,60 @@ export function ResumeSkillsTab() {
       </form>
 
       {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
+      {suggestSkillsError ? <p className="text-sm text-destructive">{suggestSkillsError}</p> : null}
+
+      <Dialog
+        open={isSuggestOpen}
+        onOpenChange={(open) => {
+          setSuggestOpen(open);
+
+          if (!open) {
+            setSelectedNames([]);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Навыки из резюме</DialogTitle>
+            <DialogDescription>
+              ИИ проанализировал резюме. Отметьте навыки, которые нужно добавить.
+            </DialogDescription>
+          </DialogHeader>
+
+          {newSuggestions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Новых навыков не найдено.</p>
+          ) : (
+            <ul className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+              {newSuggestions.map((item) => (
+                <li key={item.name}>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={selectedNames.includes(item.name)}
+                      onChange={() => toggleSuggestion(item.name)}
+                    />
+                    <span>{item.name}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setSuggestOpen(false)}>
+              Отмена
+            </Button>
+            <Button
+              type="button"
+              disabled={selectedNames.length === 0 || isSavingSkill}
+              onClick={() => void handleSaveSuggestions()}
+            >
+              {isSavingSkill ? 'Сохранение…' : `Сохранить (${selectedNames.length})`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -327,6 +327,13 @@ export interface ResumeSkillsReplaceInput {
   skills: ResumeSkillInput[];
 }
 
+/** Ответ `POST /resume/:id/skills/ai-suggest` — предложенные ИИ навыки (ещё не сохранены). */
+export interface ResumeSkillSuggestionsResult {
+  ok: true;
+  resumeId: number;
+  skills: ResumeSkillInput[];
+}
+
 /** Ответ `GET /resume/:id/markdown` — markdown резюме и путь к сформированному файлу. */
 export interface ResumeMarkdownResult {
   ok: true;

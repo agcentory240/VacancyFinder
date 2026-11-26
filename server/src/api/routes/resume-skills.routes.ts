@@ -9,6 +9,8 @@ import {
   type AddResumeSkillInput,
 } from '../../db/repositories/resume-skill.repository.js';
 import { getResumeById } from '../../db/repositories/resume.repository.js';
+import { AiError, type AiErrorCode } from '../../services/ai.service.js';
+import { suggestResumeSkills } from '../../services/resume-skills-ai.service.js';
 
 export const resumeSkillsRouter = Router();
 
@@ -17,6 +19,24 @@ const MAX_NAME_LENGTH = 100;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** HTTP-статус для кода ошибки ИИ. */
+function aiStatus(code: AiErrorCode): number {
+  switch (code) {
+    case 'AI_NOT_CONFIGURED':
+      return 503;
+    case 'AI_INVALID_REQUEST':
+      return 400;
+    case 'AI_RATE_LIMITED':
+      return 429;
+    case 'AI_TIMEOUT':
+      return 504;
+    case 'AI_ABORTED':
+      return 499;
+    default:
+      return 502;
+  }
 }
 
 type Body = Record<string, unknown>;
@@ -66,6 +86,37 @@ resumeSkillsRouter.get('/resume/:resume_id/skills', (req, res) => {
   try {
     res.json(listResumeSkills(resumeId));
   } catch (error) {
+    res.status(500).json({ ok: false, error: errorMessage(error) });
+  }
+});
+
+resumeSkillsRouter.post('/resume/:resume_id/skills/ai-suggest', async (req, res) => {
+  const resumeId = readResumeId(req.params.resume_id);
+
+  if (resumeId === null) {
+    res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+    return;
+  }
+
+  try {
+    const skills = await suggestResumeSkills(resumeId);
+
+    if (skills === null) {
+      res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+      return;
+    }
+
+    res.json({ ok: true, resumeId, skills });
+  } catch (error) {
+    if (error instanceof AiError) {
+      res.status(aiStatus(error.code)).json({
+        ok: false,
+        error: error.message,
+        code: error.code,
+      });
+      return;
+    }
+
     res.status(500).json({ ok: false, error: errorMessage(error) });
   }
 });

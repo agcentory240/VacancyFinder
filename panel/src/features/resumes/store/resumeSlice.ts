@@ -16,6 +16,7 @@ import type {
   ResumeProjectsReplaceInput,
   ResumeSkill,
   ResumeSkillInput,
+  ResumeSkillsReplaceInput,
   ResumeUpdateInput,
 } from '@shared';
 
@@ -105,6 +106,11 @@ export interface ResumeState {
   saveSkillError: string | null;
   /** ID навыка, который сейчас удаляется. */
   deletingSkillId: number | null;
+  /** Предложенные ИИ навыки (ещё не сохранены). */
+  skillSuggestions: ResumeSkillInput[];
+  /** Идёт запрос к ИИ на определение навыков. */
+  isSuggestingSkills: boolean;
+  suggestSkillsError: string | null;
 }
 
 const initialState: ResumeState = {
@@ -162,6 +168,9 @@ const initialState: ResumeState = {
   isSavingSkill: false,
   saveSkillError: null,
   deletingSkillId: null,
+  skillSuggestions: [],
+  isSuggestingSkills: false,
+  suggestSkillsError: null,
 };
 
 export const fetchResumes = createAsyncThunk<
@@ -525,6 +534,36 @@ export const deleteResumeSkill = createAsyncThunk<
   }
 });
 
+export const suggestResumeSkills = createAsyncThunk<
+  { resumeId: number; items: ResumeSkillInput[] },
+  number,
+  { rejectValue: string }
+>('resumes/suggestSkills', async (resumeId, { rejectWithValue }) => {
+  try {
+    const response = await resumeService.suggestSkills(resumeId);
+
+    return { resumeId, items: response.skills };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось определить навыки',
+    );
+  }
+});
+
+export const saveResumeSkills = createAsyncThunk<
+  { resumeId: number; items: ResumeSkill[] },
+  { id: number; input: ResumeSkillsReplaceInput },
+  { rejectValue: string }
+>('resumes/saveSkills', async ({ id, input }, { rejectWithValue }) => {
+  try {
+    return { resumeId: id, items: await resumeService.replaceSkills(id, input) };
+  } catch (error) {
+    return rejectWithValue(
+      error instanceof Error ? error.message : 'Не удалось сохранить навыки',
+    );
+  }
+});
+
 const resumeSlice = createSlice({
   name: 'resumes',
   initialState,
@@ -579,6 +618,12 @@ const resumeSlice = createSlice({
     clearSkillsError(state) {
       state.skillsError = null;
       state.saveSkillError = null;
+    },
+    /** Сбрасывает предложенные ИИ навыки и ошибку их получения. */
+    clearSkillSuggestions(state) {
+      state.skillSuggestions = [];
+      state.isSuggestingSkills = false;
+      state.suggestSkillsError = null;
     },
   },
   extraReducers: (builder) => {
@@ -944,6 +989,33 @@ const resumeSlice = createSlice({
         state.isSavingSkill = false;
         state.deletingSkillId = null;
         state.saveSkillError = action.payload ?? 'Не удалось удалить навык';
+      })
+      .addCase(suggestResumeSkills.pending, (state) => {
+        state.isSuggestingSkills = true;
+        state.suggestSkillsError = null;
+      })
+      .addCase(suggestResumeSkills.fulfilled, (state, action) => {
+        state.isSuggestingSkills = false;
+        state.skillSuggestions = action.payload.items;
+      })
+      .addCase(suggestResumeSkills.rejected, (state, action) => {
+        state.isSuggestingSkills = false;
+        state.skillSuggestions = [];
+        state.suggestSkillsError = action.payload ?? 'Не удалось определить навыки';
+      })
+      .addCase(saveResumeSkills.pending, (state) => {
+        state.isSavingSkill = true;
+        state.saveSkillError = null;
+      })
+      .addCase(saveResumeSkills.fulfilled, (state, action) => {
+        state.isSavingSkill = false;
+        state.skillsStatus = 'succeeded';
+        state.skillsResumeId = action.payload.resumeId;
+        state.skills = action.payload.items;
+      })
+      .addCase(saveResumeSkills.rejected, (state, action) => {
+        state.isSavingSkill = false;
+        state.saveSkillError = action.payload ?? 'Не удалось сохранить навыки';
       });
   },
 });
@@ -960,5 +1032,6 @@ export const {
   clearExperiencesError,
   clearProjectsError,
   clearSkillsError,
+  clearSkillSuggestions,
 } = resumeSlice.actions;
 export const resumeReducer = resumeSlice.reducer;

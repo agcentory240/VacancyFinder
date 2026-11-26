@@ -23,6 +23,7 @@ import type {
   ResumeSkill,
   ResumeSkillInput,
   ResumeSkillsReplaceInput,
+  ResumeSkillSuggestionsResult,
   ResumeUpdateInput,
 } from '@shared';
 
@@ -336,6 +337,13 @@ export const resumeService = {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
+    });
+  },
+
+  /** Просит ИИ определить навыки по данным резюме (ничего не сохраняет). */
+  suggestSkills(id: number): Promise<ResumeSkillSuggestionsResult> {
+    return request<ResumeSkillSuggestionsResult>(`/resume/${id}/skills/ai-suggest`, {
+      method: 'POST',
     });
   },
 };

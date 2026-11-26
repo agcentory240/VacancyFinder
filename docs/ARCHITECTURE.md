@@ -147,6 +147,7 @@ db/client.ts             — better-sqlite3, PRAGMA, миграции
 | DELETE | `/api/resumes/:id/courses` | Удаление всех курсов |
 | DELETE | `/api/resumes/:id/courses/:courseId` | Удаление одного курса |
 | GET | `/api/resumes/:id/markdown` | Генерация markdown резюме и файла `resume/<id>/my_resume.MD` (файл перезаписывается) |
+| POST | `/api/resumes/:id/skills/ai-suggest` | Определение навыков из резюме через DeepSeek (предложения возвращаются без сохранения) |
 | GET | `/api/search-profiles` | Поисковые профили (фильтры для hh.ru) |
 | POST | `/api/search-profiles` | Создание профиля |
 | PATCH | `/api/search-profiles/:id` | Изменение профиля |
