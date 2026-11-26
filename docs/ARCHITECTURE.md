@@ -199,6 +199,15 @@ db/client.ts             — better-sqlite3, PRAGMA, миграции
 | `PARSER_STORAGE_STATE` | нет | — | Путь к `storageState.json` (вне git!) |
 | `MATCH_MIN_SCORE` | нет | `60` | Порог попадания в шорт-лист |
 | `MATCH_CRON` | нет | `0 9 * * *` | Расписание автозапуска матчинга |
+| `DEEPSEEK_API_KEY` | да (для ИИ-функций) | — | Ключ DeepSeek API; хранится только в `server/.env`, без него ИИ-сервис отвечает `AI_NOT_CONFIGURED` |
+| `DEEPSEEK_API_BASE_URL` | нет | `https://api.deepseek.com` | Базовый URL API DeepSeek |
+| `DEEPSEEK_MODEL` | нет | `deepseek-chat` | Модель по умолчанию (`deepseek-chat`, `deepseek-reasoner`) |
+| `DEEPSEEK_TIMEOUT_MS` | нет | `60000` | Таймаут одного запроса к DeepSeek |
+| `DEEPSEEK_MAX_RETRIES` | нет | `3` | Повторы при 429/5xx/таймауте |
+
+Шаблон — `server/.env.example`, рабочий файл — `server/.env` (в `.gitignore`).
+Переменные читаются в `server/src/config.ts`; клиент ИИ — `server/src/services/ai.service.ts`
+(`chat`, `chatJson`, класс `AiError`). Промпты и режимы задаются отдельно, в сервис не входят.
 
 Секреты никогда не попадают в `panel/` и не начинаются с `VITE_`.
 
