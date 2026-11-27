@@ -342,3 +342,30 @@ export interface ResumeMarkdownResult {
   /** Сформированный markdown-текст резюме. */
   markdown: string;
 }
+
+/** Статус браузерного профиля резюме: создан или требует создания. */
+export type BrowserProfileStatusValue = 'created' | 'missing';
+
+/** Ответ `GET /resume/:id/browser-profile` — статус профиля браузера. */
+export interface BrowserProfileStatus {
+  ok: true;
+  /** true, если профиль создан и содержит данные авторизации. */
+  created: boolean;
+  status: BrowserProfileStatusValue;
+}
+
+/** Ответ `POST /resume/:id/browser-profile` — профиль создан, браузер открыт. */
+export interface BrowserProfileCreateResult {
+  ok: true;
+  created: true;
+  status: 'created';
+  /** Абсолютный путь к каталогу профиля на сервере. */
+  profileDir: string;
+}
+
+/** Ответ `POST /resume/:id/browser-profile/close` — браузер профиля закрыт. */
+export interface BrowserProfileCloseResult {
+  ok: true;
+  /** true, если открытый браузер был и его закрыли. */
+  closed: boolean;
+}

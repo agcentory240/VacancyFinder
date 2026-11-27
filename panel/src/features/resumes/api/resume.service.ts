@@ -1,5 +1,8 @@
 // Сервис резюме: сетевые вызовы без состояния и без Redux.
 import type {
+  BrowserProfileCloseResult,
+  BrowserProfileCreateResult,
+  BrowserProfileStatus,
   ResumeArchiveInput,
   ResumeCourse,
   ResumeCourseInput,
@@ -70,6 +73,25 @@ export const resumeService = {
   /** Формирует на сервере файл markdown резюме и возвращает его содержимое. */
   getMarkdown(id: number): Promise<ResumeMarkdownResult> {
     return request<ResumeMarkdownResult>(`/resume/${id}/markdown`);
+  },
+
+  /** Возвращает статус браузерного профиля резюме. */
+  getBrowserProfile(id: number): Promise<BrowserProfileStatus> {
+    return request<BrowserProfileStatus>(`/resume/${id}/browser-profile`);
+  },
+
+  /** Создаёт профиль и открывает браузер для ручной авторизации. */
+  createBrowserProfile(id: number): Promise<BrowserProfileCreateResult> {
+    return request<BrowserProfileCreateResult>(`/resume/${id}/browser-profile`, {
+      method: 'POST',
+    });
+  },
+
+  /** Закрывает открытый браузер профиля (данные профиля сохраняются). */
+  closeBrowserProfile(id: number): Promise<BrowserProfileCloseResult> {
+    return request<BrowserProfileCloseResult>(`/resume/${id}/browser-profile/close`, {
+      method: 'POST',
+    });
   },
 
   /** Создаёт резюме и возвращает сохранённую запись. */

@@ -18,6 +18,7 @@ const tabs = [
   { value: 'courses', label: 'Повышение квалификации', segment: 'courses' },
   { value: 'projects', label: 'Проекты', segment: 'projects' },
   { value: 'stats', label: 'Статистика', segment: 'stats' },
+  { value: 'browser', label: 'Настройки браузера', segment: 'browser' },
 ] as const;
 
 export function ResumeDetailPage() {
@@ -104,7 +105,9 @@ export function ResumeDetailPage() {
               <TabsList className="flex h-auto w-full flex-col items-stretch justify-start gap-1 bg-transparent p-0">
                 {tabs.map((tab) => (
                   <Fragment key={tab.value}>
-                    {tab.value === 'main' || tab.value === 'stats' ? (
+                    {tab.value === 'main' ||
+                    tab.value === 'stats' ||
+                    tab.value === 'browser' ? (
                       <div role="separator" className="my-1 h-px w-full shrink-0 bg-border" />
                     ) : null}
                     <TabsTrigger
