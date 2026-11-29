@@ -467,12 +467,14 @@ API:
 | `last_run_at` | TEXT | |
 | `created_at` / `updated_at` | TEXT | |
 
-### 2.4 `vacancies` — нормализованные вакансии
+### 2.4 `vacancies` — нормализованные вакансии (реализовано)
+
+Миграция `server/src/db/migrations/0017_create_vacancies.sql`.
 
 | Колонка | Тип | Описание |
 | --- | --- | --- |
 | `id` | INTEGER PK | |
-| `source` | TEXT NOT NULL | `hh` |
+| `source` | TEXT NOT NULL DEFAULT `hh` | Источник |
 | `external_id` | TEXT NOT NULL | id вакансии на hh.ru |
 | `name` | TEXT NOT NULL | Название вакансии |
 | `employer_external_id` | TEXT | id работодателя |
@@ -489,15 +491,18 @@ API:
 | `description_text` | TEXT | Текст описания (без HTML) |
 | `description_html` | TEXT | Оригинальный HTML |
 | `key_skills` | TEXT (JSON) | Массив навыков |
-| `published_at` | TEXT NOT NULL | Дата публикации на hh.ru |
-| `alternate_url` | TEXT NOT NULL | Ссылка на вакансию |
-| `is_archived` | INTEGER DEFAULT 0 | Вакансия снята/в архиве |
+| `published_at` | TEXT | Дата публикации на hh.ru |
+| `alternate_url` | TEXT | Ссылка на вакансию |
+| `vacancy_full_text` | TEXT | Полный текст вакансии; заполняется отдельным проходом |
+| `is_archived` | INTEGER NOT NULL DEFAULT 0 | Вакансия снята/в архиве |
 | `raw_json` | TEXT | Исходный ответ API (для отладки) |
 | `first_seen_at` | TEXT NOT NULL | |
 | `last_seen_at` | TEXT NOT NULL | Обновляется при каждом прогоне |
 
 Инварианты: `UNIQUE (source, external_id)`; `salary_from <= salary_to`,
-если оба заданы; `published_at` не в будущем (допуск 1 сутки).
+если оба заданы. `published_at` и `alternate_url` допускают `NULL`: парсер выдачи
+hh.ru получает только название, компанию, ID и снаппет описания, остальные поля
+заполняются по мере обогащения из карточки вакансии.
 
 ### 2.5 `search_profile_vacancies` — связь «профиль ↔ найденная вакансия»
 
