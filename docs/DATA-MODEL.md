@@ -500,10 +500,10 @@ API:
 `ai_score IS NULL OR ai_score BETWEEN 0 AND 100`;
 `status IS NULL OR status IN ('applied', 'wrong_profile', 'ignored', 'rejected')` (проверяется CHECK).
 
-Вакансии записываются в таблицу при сборе задачи `vacancy_search`: сервис делает upsert
-по `id` (обновляются `name`, `company`, `description`, `url`, `parsed_at`; пользовательские
-поля `viewed`, `status` и AI-фильтр не перетираются). Дубликаты не создаются.
-`parsed_at` перезаписывается при каждой встрече вакансии и используется для сортировки
+Вакансии записываются в таблицу при сборе задачи `vacancy_search`. Если вакансия уже есть
+в JSON-артефакте резюме или в таблице `vacancies`, она пропускается: файл не перезаписывается,
+повторный upsert не выполняется. Для новых карточек сервис делает upsert по `id`; дубликаты
+не создаются. `parsed_at` заполняется при первой записи вакансии и используется для сортировки
 списка «свежие сверху»; индекс `ix_vacancies_parsed_at (parsed_at DESC, id DESC)`.
 
 Файлы найденных вакансий дополнительно хранятся вне SQLite:
@@ -551,6 +551,7 @@ API списка и очистки:
 | --- | --- | --- |
 | GET | `/vacancies` | Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`). Параметры `limit` (1..200, по умолчанию 50), `cursor` (`<parsed_at>|<id>` из `nextCursor` предыдущего ответа) и необязательный `resume_id` — ограничивает выборку вакансиями указанного резюме (связь через JSON-артефакты профиля). Фильтров по статусу и просмотру нет: возвращаются все вакансии. Ответ `{ ok: true, items, total, nextCursor }`, где элемент — `{ id, name, company, description, url, status, aiReason, aiScore, aiAnalysis, parsedAt }`, `total` — количество вакансий с учётом фильтра по резюме, `nextCursor = null` — данных больше нет. Ошибки: `400` — неверные `limit`/`cursor`/`resume_id`; `404` — резюме не найдено. |
 | PATCH | `/vacancies/:vacancy_id` | Сохраняет решение пользователя по вакансии. Тело `{ status, viewed? }`, где `status` — `applied` / `wrong_profile` / `ignored` / `rejected`, `viewed` по умолчанию `true`. Ответ `{ ok: true }`; неизвестная вакансия — `404`. |
+| DELETE | `/vacancies/:vacancy_id` | Удаляет одну вакансию: JSON-артефакты `resume/<resume_id>/vacancies/hh.ru/<id>.json` во всех профилях резюме и запись таблицы `vacancies`. Ответ `{ ok: true, removedFiles, removedVacancies }`. |
 | DELETE | `/vacancies/resume/:resume_id` | Удаляет JSON-файлы каталога `vacancies`, записи `vacancies` с этими `id` и все задачи очереди по резюме. Ответ `{ ok: true, removedFiles, removedVacancies, removedJobs }`. Если по резюме выполняется задача (`running`) — `409`, ничего не удаляется. |
 
 ### 2.5 `search_profile_vacancies` — связь «профиль ↔ найденная вакансия»

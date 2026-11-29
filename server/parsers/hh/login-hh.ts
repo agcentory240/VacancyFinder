@@ -18,6 +18,11 @@ function assertResumeId(resumeId: number): void {
   }
 }
 
+/** Корневой каталог артефактов всех резюме: `<корень проекта>/resume`. */
+export function getResumeArtifactsRoot(): string {
+  return RESUME_DIR;
+}
+
 /**
  * Каталог артефактов резюме: `resume/<resume_id>`.
  * Здесь хранятся профиль браузера и результаты парсинга.

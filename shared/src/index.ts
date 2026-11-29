@@ -520,6 +520,15 @@ export interface JobCancelResult {
   job: Job;
 }
 
+/** Ответ `DELETE /vacancies/:vacancy_id` — вакансия удалена. */
+export interface VacancyDeleteResult {
+  ok: true;
+  /** Сколько JSON-файлов вакансии удалено из профилей резюме. */
+  removedFiles: number;
+  /** Сколько записей `vacancies` удалено. */
+  removedVacancies: number;
+}
+
 /** Ответ `DELETE /vacancies/resume/:resume_id` — вакансии резюме очищены. */
 export interface VacancyCleanupResult {
   ok: true;

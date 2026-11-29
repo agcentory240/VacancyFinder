@@ -168,6 +168,39 @@ function normalizeIds(ids: readonly string[]): string[] {
 }
 
 /**
+ * Возвращает те из переданных id, которые уже есть в таблице `vacancies` (источник hh).
+ * Сбор использует этот список, чтобы пропускать уже известные вакансии.
+ */
+export function listExistingHhVacancyIds(vacancyIds: readonly string[]): string[] {
+  const unique = normalizeIds(vacancyIds);
+
+  if (unique.length === 0) {
+    return [];
+  }
+
+  const db = getDb();
+  const result: string[] = [];
+
+  for (const batch of chunk(unique, MAX_IDS_PER_QUERY)) {
+    const placeholders = batch.map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `SELECT id
+         FROM vacancies
+         WHERE source = 'hh' AND id IN (${placeholders})
+         ORDER BY id ASC`,
+      )
+      .all(...batch) as unknown as Array<{ id: string }>;
+
+    for (const row of rows) {
+      result.push(row.id);
+    }
+  }
+
+  return result;
+}
+
+/**
  * Удаляет вакансии источника hh по id (id вакансии на hh.ru).
  * Пустой список — ничего не делает. Возвращает число удалённых строк.
  */

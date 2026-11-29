@@ -4,11 +4,12 @@ import { Router } from 'express';
 import { createJob, hasActiveJob } from '../../db/repositories/job.repository.js';
 import { getResumeById } from '../../db/repositories/resume.repository.js';
 import {
+  deleteHhVacanciesByIds,
   listVacancies,
   updateVacancyReview,
   type VacancyListCursor,
 } from '../../db/repositories/vacancy.repository.js';
-import { listResumeVacancyIds } from '../../services/vacancy-artifacts.js';
+import { deleteVacancyArtifacts, listResumeVacancyIds } from '../../services/vacancy-artifacts.js';
 import { cleanupResumeVacancies } from '../../services/vacancy-cleanup.service.js';
 
 export const vacanciesRouter = Router();
@@ -166,6 +167,32 @@ vacanciesRouter.get('/vacancies', (req, res) => {
       total: page.total,
       nextCursor: page.nextCursor ? formatCursor(page.nextCursor) : null,
     });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+/**
+ * DELETE /vacancies/:vacancy_id — удаляет вакансию: JSON-артефакты всех профилей резюме
+ * (`resume/<resume_id>/vacancies/hh.ru/<id>.json`) и запись таблицы `vacancies`.
+ * Ответ `{ ok: true, removedFiles, removedVacancies }`.
+ */
+vacanciesRouter.delete('/vacancies/:vacancy_id', (req, res) => {
+  const vacancyId = String(req.params.vacancy_id ?? '').trim();
+
+  if (vacancyId === '') {
+    res.status(400).json({ ok: false, error: 'Укажите корректный id вакансии' });
+    return;
+  }
+
+  try {
+    const removedFiles = deleteVacancyArtifacts(vacancyId);
+    const removedVacancies = deleteHhVacanciesByIds([vacancyId]);
+
+    res.json({ ok: true, removedFiles, removedVacancies });
   } catch (error) {
     res.status(500).json({
       ok: false,

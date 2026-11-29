@@ -1,7 +1,7 @@
 // Сбор вакансий hh.ru по настройкам резюме.
 // Запускается только планировщиком очереди (server/src/jobs/scheduler.ts),
 // HTTP-роутов у этого сценария нет.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import {
@@ -18,6 +18,7 @@ import {
 } from '../db/repositories/job.repository.js';
 import { getResumeById } from '../db/repositories/resume.repository.js';
 import {
+  listExistingHhVacancyIds,
   listPreselectedVacancyIds,
   upsertHhVacancies,
 } from '../db/repositories/vacancy.repository.js';
@@ -72,11 +73,19 @@ function buildSearchUrl(
 
 /**
  * Сохраняет карточку вакансии в `resume/<resume_id>/vacancies/hh.ru/<vacancy_id>.json`.
- * Поле `vacancy_full_text` пока пустое — заполняется отдельным проходом.
+ * Если файл уже существует — не перезаписывает его и возвращает false:
+ * повторно найденная вакансия пропускается, собранный ранее текст сохраняется.
+ * Поле `vacancy_full_text` в новом файле пустое — заполняется отдельным проходом.
  */
-function saveVacancy(resumeId: number, vacancy: ParsedVacancy): void {
+function saveVacancy(resumeId: number, vacancy: ParsedVacancy): boolean {
   const dir = path.join(getResumeArtifactsDir(resumeId), 'vacancies', 'hh.ru');
   mkdirSync(dir, { recursive: true });
+
+  const file = path.join(dir, `${vacancy.id}.json`);
+
+  if (existsSync(file)) {
+    return false;
+  }
 
   const payload = {
     id: vacancy.id,
@@ -87,7 +96,9 @@ function saveVacancy(resumeId: number, vacancy: ParsedVacancy): void {
     vacancy_full_text: '',
   };
 
-  writeFileSync(path.join(dir, `${vacancy.id}.json`), JSON.stringify(payload, null, 2), 'utf8');
+  writeFileSync(file, JSON.stringify(payload, null, 2), 'utf8');
+
+  return true;
 }
 
 /**
@@ -143,6 +154,8 @@ export async function runVacancySearch(jobId: number): Promise<void> {
     aiAnalyzed: 0,
   };
   const delay = requestDelayMs();
+  /** id вакансий, уже сохранённых для резюме в JSON-артефактах. */
+  const knownIds = new Set(listResumeVacancyIds(resumeId));
 
   try {
     const context = await getHhContext(resumeId, { headless: isHeadless() });
@@ -170,12 +183,30 @@ export async function runVacancySearch(jobId: number): Promise<void> {
           break;
         }
 
+        // Вакансии, уже известные по файлу резюме или записи в базе, пропускаются:
+        // файл не перезаписывается, повторный upsert не выполняется.
+        const knownInDb = new Set(
+          listExistingHhVacancyIds(result.vacancies.map((vacancy) => vacancy.id)),
+        );
+        const fresh: ParsedVacancy[] = [];
+
         for (const vacancy of result.vacancies) {
-          saveVacancy(resumeId, vacancy);
+          if (knownIds.has(vacancy.id) || knownInDb.has(vacancy.id)) {
+            stats.skipped++;
+            continue;
+          }
+
+          if (!saveVacancy(resumeId, vacancy)) {
+            stats.skipped++;
+            continue;
+          }
+
+          knownIds.add(vacancy.id);
+          fresh.push(vacancy);
         }
 
-        if (result.vacancies.length > 0) {
-          const saved = upsertHhVacancies(result.vacancies);
+        if (fresh.length > 0) {
+          const saved = upsertHhVacancies(fresh);
           stats.inserted += saved.inserted;
           stats.updated += saved.updated;
         }

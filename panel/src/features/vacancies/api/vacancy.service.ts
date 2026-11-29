@@ -5,6 +5,7 @@ import type {
   VacancyAiAnalysisStartResult,
   VacancyAiFilterStartResult,
   VacancyCleanupResult,
+  VacancyDeleteResult,
   VacancyListResult,
   VacancyReviewInput,
   VacancySearchPeriod,
@@ -143,6 +144,19 @@ export const vacancyService = {
     }
 
     return (await response.json()) as VacancyListResult;
+  },
+
+  /** Удаляет вакансию: JSON-артефакты профилей резюме и запись в базе. */
+  async deleteVacancy(vacancyId: string): Promise<VacancyDeleteResult> {
+    const response = await fetch(`${API_URL}/vacancies/${encodeURIComponent(vacancyId)}`, {
+      method: 'DELETE',
+    });
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    return (await response.json()) as VacancyDeleteResult;
   },
 
   /** Сохраняет решение пользователя по вакансии (статус и признак просмотра). */

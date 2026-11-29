@@ -8,6 +8,7 @@ const {
   applyVacancyAiAnalysis,
   applyVacancyAiVerdicts,
   deleteHhVacanciesByIds,
+  listExistingHhVacancyIds,
   listPreselectedVacancyIds,
   listUnviewedVacancies,
   listVacancies,
@@ -55,6 +56,14 @@ describe('vacancy repository', () => {
 
   it('does nothing for an empty list', () => {
     expect(deleteHhVacanciesByIds([])).toBe(0);
+  });
+
+  it('returns only ids that already exist in the vacancies table', () => {
+    insertVacancy('700');
+    insertVacancy('701');
+
+    expect(listExistingHhVacancyIds(['700', '701', '702', '700'])).toEqual(['700', '701']);
+    expect(listExistingHhVacancyIds([])).toEqual([]);
   });
 
   it('stores url and defaults user fields', () => {

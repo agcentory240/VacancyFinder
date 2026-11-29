@@ -9,6 +9,14 @@ import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/shared/lib/format-date';
 import { Button } from '@/shared/ui/button';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -77,6 +85,9 @@ export function VacancyList() {
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   /** id вакансии, по которой выполняется сохранение решения. */
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Вакансия, для которой открыт диалог подтверждения удаления. */
+  const [deleteTarget, setDeleteTarget] = useState<VacancyListItem | null>(null);
+  const [isDeleting, setDeleting] = useState(false);
   /** Задача ИИ-фильтрации по стоп-словам; статус обновляется опросом. */
   const [aiJob, setAiJob] = useState<{ id: number; status: JobStatus } | null>(null);
   const [isStartingAiFilter, setStartingAiFilter] = useState(false);
@@ -286,6 +297,31 @@ export function VacancyList() {
       toast.error(cause instanceof Error ? cause.message : 'Не удалось сохранить решение');
     } finally {
       setBusyId(null);
+    }
+  }
+
+  /** Удаляет вакансию: JSON-файлы артефактов и запись в базе. */
+  async function handleDelete(): Promise<void> {
+    if (!deleteTarget || isDeleting) {
+      return;
+    }
+
+    const target = deleteTarget;
+    setDeleting(true);
+
+    try {
+      const result = await vacancyService.deleteVacancy(target.id);
+
+      setItems((current) => current.filter((item) => item.id !== target.id));
+      setTotal((current) => Math.max(0, current - 1));
+      setDeleteTarget(null);
+      toast.success(
+        `Вакансия ${target.id} удалена (файлов: ${result.removedFiles}, записей: ${result.removedVacancies})`,
+      );
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Не удалось удалить вакансию');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -510,6 +546,15 @@ export function VacancyList() {
                     Не тот профиль
                   </Button>
                 )}
+
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={isDeleting}
+                  onClick={() => setDeleteTarget(vacancy)}
+                >
+                  Удалить
+                </Button>
               </div>
             </article>
           ))}
@@ -527,6 +572,43 @@ export function VacancyList() {
           )}
         </div>
       )}
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) {
+            setDeleteTarget(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Удаление вакансии</DialogTitle>
+            <DialogDescription>
+              Удалить вакансию «{deleteTarget?.name ?? ''}» (ID {deleteTarget?.id ?? ''})?
+              JSON-файл и запись в базе будут удалены без возможности восстановления.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isDeleting}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Отмена
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={() => void handleDelete()}
+            >
+              {isDeleting ? 'Удаление…' : 'Удалить'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
