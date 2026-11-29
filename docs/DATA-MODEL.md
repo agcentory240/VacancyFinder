@@ -33,6 +33,8 @@ erDiagram
     resume ||--o{ resume_projects : "проекты"
     resume ||--o{ resume_experiences : "опыт работы"
     resume ||--o{ resume_skills : "навыки"
+    resume ||--o{ resume_search_phrases : "поисковые фразы"
+    resume ||--o{ resume_stop_words : "стоп-слова"
     resumes ||--|| resume_profiles : "профиль"
     resumes ||--o{ matches : ""
     search_profiles ||--o{ parse_runs : "запускает"
@@ -81,6 +83,7 @@ erDiagram
 | `contact_phone` | TEXT | NULL | Контакт «Телефон» |
 | `contact_max` | TEXT | NULL | Контакт MAX |
 | `archive` | INTEGER | NOT NULL DEFAULT 0, CHECK IN (0, 1) | Признак архива, в API — `boolean` |
+| `hh_search_query` | TEXT | NULL | Готовый поисковый URL hh.ru: пользователь настраивает фильтры на сайте и вставляет ссылку |
 
 `last_name`, `first_name`, `position`, `specializations` и `about` добавлены как
 `NOT NULL DEFAULT ''` ради совместимости с существующими строками; требование непустых
@@ -105,7 +108,8 @@ erDiagram
   "contactEmail": "ivan@example.com",
   "contactPhone": "+7 900 000-00-01",
   "contactMax": "ivan_max",
-  "archive": false
+  "archive": false,
+  "hhSearchQuery": "https://hh.ru/search/vacancy?text=backend&area=1"
 }
 ```
 
@@ -117,24 +121,27 @@ erDiagram
 `POST /resume` — создание. Обязательные поля: `name`, `lastName`, `firstName`,
 `position`, `specializations`, `about`.
 Опциональные: `middleName`, `city`, `age`, `contactWhatsapp`, `contactTelegram`,
-`contactEmail`, `contactPhone`, `contactMax` — пустая строка сохраняется как `null`,
+`contactEmail`, `contactPhone`, `contactMax`, `hhSearchQuery` — пустая строка сохраняется как `null`,
 `age` — целое число `0..120` или `null`. Текстовые значения обрезаются по краям.
 Ответ `201` и созданная карточка; ошибки валидации — `400` `{ ok: false, error }`.
 
 `PATCH /resume/:id` — частичное обновление. Принимаются любые из полей
 `name`, `lastName`, `firstName`, `position`, `specializations`, `about`, `middleName`,
 `city`, `age`, `contactWhatsapp`, `contactTelegram`, `contactEmail`, `contactPhone`,
-`contactMax`, `archive`; передаются **только изменённые поля**, отсутствующие
+`contactMax`, `hhSearchQuery`, `archive`; передаются **только изменённые поля**, отсутствующие
 не изменяются. `lastName`, `firstName`, `position`, `specializations` и `about`
 нельзя очистить (пустое значение → `400`); для очистки опционального текстового поля
 передаётся `null` или пустая строка, для `age` — `null`.
+`hhSearchQuery` — до 4000 символов (превышение → `400`), хранится как есть после `trim`
+(пустая строка → `null`).
 Пустой набор полей, неверные типы, `age` вне `0..120` или не-boolean `archive` дают `400`;
 отсутствующая запись — `404`. Успех — `200` и обновлённая карточка.
 
 `POST /dublicate-resume/:id` — полное клонирование резюме в одной транзакции:
 создаётся новая запись `resume` и копируются все связанные записи `resume_languages`,
-`resume_educations`, `resume_courses`, `resume_skills`, `resume_projects`,
-`resume_experiences`. К названию добавляется суффикс `(Копия от ДД.ММ.ГГГГ ЧЧ:ММ)`,
+`resume_educations`, `resume_courses`, `resume_skills`, `resume_search_phrases`,
+`resume_stop_words`, `resume_projects`, `resume_experiences`, а также поле
+`hh_search_query`. К названию добавляется суффикс `(Копия от ДД.ММ.ГГГГ ЧЧ:ММ)`,
 копия всегда активна (`archive = 0`). Ответ `201` и карточка копии;
 отсутствующее исходное резюме — `404`.
 
@@ -355,6 +362,68 @@ API:
 только строки, без дублей (регистронезависимо), не длиннее 100 символов, не более 50.
 Коды ошибок ИИ: `503` — не задан `DEEPSEEK_API_KEY`, `429` — лимит, `504` — таймаут,
 `502` — прочие сбои/невалидный ответ модели.
+
+#### 2.1.8 `resume_search_phrases` — поисковые фразы резюме (реализовано)
+
+Миграция `server/src/db/migrations/0013_create_resume_search_phrases.sql`.
+По этим фразам выполняется поиск вакансий на hh.ru.
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `resume_id` | INTEGER | NOT NULL, FK → `resume.id` ON DELETE CASCADE | Резюме-владелец |
+| `phrase` | TEXT | NOT NULL | Поисковая фраза |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+
+Инварианты: `UNIQUE (resume_id, phrase)` — фраза не дублируется в рамках резюме
+(повторное добавление возвращает существующую запись); индекс
+`ix_resume_search_phrases_resume (resume_id)`. Длина фразы — до 300 символов,
+не более 100 фраз в резюме при замене списка целиком (валидация API).
+
+API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| GET | `/resume/:resume_id/search-phrases` | Список поисковых фраз резюме |
+| POST | `/resume/:resume_id/search-phrases` | Добавить фразу `{ phrase }`, upsert по фразе |
+| PUT | `/resume/:resume_id/search-phrases` | Заменить список целиком `{ phrases: [...] }` (транзакция) |
+| DELETE | `/resume/:resume_id/search-phrases` | Удалить все фразы, ответ `{ ok: true, removed }` |
+| DELETE | `/resume/:resume_id/search-phrases/:phrase_id` | Удалить одну фразу |
+
+Элемент ответа: `{ id, resumeId, phrase }`. Ошибки: `400` — пустая фраза,
+фраза длиннее 300 символов, дубликат фразы (без учёта регистра) в `PUT`;
+`404` — нет резюме или фразы.
+
+#### 2.1.9 `resume_stop_words` — стоп-слова резюме (реализовано)
+
+Миграция `server/src/db/migrations/0014_create_resume_stop_words.sql`.
+Вакансия, в названии которой встречается стоп-слово, признаётся негодной к рассмотрению.
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `resume_id` | INTEGER | NOT NULL, FK → `resume.id` ON DELETE CASCADE | Резюме-владелец |
+| `word` | TEXT | NOT NULL | Стоп-слово |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+
+Инварианты: `UNIQUE (resume_id, word)` — слово не дублируется в рамках резюме
+(повторное добавление возвращает существующую запись); индекс
+`ix_resume_stop_words_resume (resume_id)`. Длина слова — до 100 символов,
+не более 200 стоп-слов в резюме при замене списка целиком (валидация API).
+
+API:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| GET | `/resume/:resume_id/stop-words` | Список стоп-слов резюме |
+| POST | `/resume/:resume_id/stop-words` | Добавить слово `{ word }`, upsert по слову |
+| PUT | `/resume/:resume_id/stop-words` | Заменить список целиком `{ words: [...] }` (транзакция) |
+| DELETE | `/resume/:resume_id/stop-words` | Удалить все стоп-слова, ответ `{ ok: true, removed }` |
+| DELETE | `/resume/:resume_id/stop-words/:word_id` | Удалить одно стоп-слово |
+
+Элемент ответа: `{ id, resumeId, word }`. Ошибки: `400` — пустое слово,
+слово длиннее 100 символов, дубликат слова (без учёта регистра) в `PUT`;
+`404` — нет резюме или слова.
 
 ### 2.2 `resume_profiles` — формализованный профиль резюме
 

@@ -23,10 +23,16 @@ import type {
   ResumeProject,
   ResumeProjectInput,
   ResumeProjectsReplaceInput,
+  ResumeSearchPhrase,
+  ResumeSearchPhraseInput,
+  ResumeSearchPhrasesReplaceInput,
   ResumeSkill,
   ResumeSkillInput,
   ResumeSkillsReplaceInput,
   ResumeSkillSuggestionsResult,
+  ResumeStopWord,
+  ResumeStopWordInput,
+  ResumeStopWordsReplaceInput,
   ResumeUpdateInput,
 } from '@shared';
 
@@ -366,6 +372,69 @@ export const resumeService = {
   suggestSkills(id: number): Promise<ResumeSkillSuggestionsResult> {
     return request<ResumeSkillSuggestionsResult>(`/resume/${id}/skills/ai-suggest`, {
       method: 'POST',
+    });
+  },
+
+  /** Загружает поисковые фразы резюме. */
+  getSearchPhrases(id: number): Promise<ResumeSearchPhrase[]> {
+    return request<ResumeSearchPhrase[]>(`/resume/${id}/search-phrases`);
+  },
+
+  /** Добавляет поисковую фразу к резюме. */
+  addSearchPhrase(id: number, input: ResumeSearchPhraseInput): Promise<ResumeSearchPhrase> {
+    return request<ResumeSearchPhrase>(`/resume/${id}/search-phrases`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Удаляет одну поисковую фразу. */
+  deleteSearchPhrase(id: number, phraseId: number): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/resume/${id}/search-phrases/${phraseId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Заменяет список поисковых фраз резюме целиком. */
+  replaceSearchPhrases(
+    id: number,
+    input: ResumeSearchPhrasesReplaceInput,
+  ): Promise<ResumeSearchPhrase[]> {
+    return request<ResumeSearchPhrase[]>(`/resume/${id}/search-phrases`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Загружает стоп-слова резюме. */
+  getStopWords(id: number): Promise<ResumeStopWord[]> {
+    return request<ResumeStopWord[]>(`/resume/${id}/stop-words`);
+  },
+
+  /** Добавляет стоп-слово к резюме. */
+  addStopWord(id: number, input: ResumeStopWordInput): Promise<ResumeStopWord> {
+    return request<ResumeStopWord>(`/resume/${id}/stop-words`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  /** Удаляет одно стоп-слово. */
+  deleteStopWord(id: number, wordId: number): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/resume/${id}/stop-words/${wordId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** Заменяет список стоп-слов резюме целиком. */
+  replaceStopWords(id: number, input: ResumeStopWordsReplaceInput): Promise<ResumeStopWord[]> {
+    return request<ResumeStopWord[]>(`/resume/${id}/stop-words`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
     });
   },
 };

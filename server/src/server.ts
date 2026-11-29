@@ -6,7 +6,9 @@ import { resumeEducationsRouter } from './api/routes/resume-educations.routes.js
 import { resumeExperiencesRouter } from './api/routes/resume-experiences.routes.js';
 import { resumeLanguagesRouter } from './api/routes/resume-languages.routes.js';
 import { resumeProjectsRouter } from './api/routes/resume-projects.routes.js';
+import { resumeSearchPhrasesRouter } from './api/routes/resume-search-phrases.routes.js';
 import { resumeSkillsRouter } from './api/routes/resume-skills.routes.js';
+import { resumeStopWordsRouter } from './api/routes/resume-stop-words.routes.js';
 import { resumesRouter } from './api/routes/resumes.routes.js';
 import { migrate } from './db/migrate.js';
 
@@ -40,6 +42,8 @@ app.use(resumeCoursesRouter);
 app.use(resumeExperiencesRouter);
 app.use(resumeProjectsRouter);
 app.use(resumeSkillsRouter);
+app.use(resumeSearchPhrasesRouter);
+app.use(resumeStopWordsRouter);
 app.use(hhBrowserRouter);
 
 const applied = migrate();

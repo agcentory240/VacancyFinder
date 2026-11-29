@@ -24,6 +24,8 @@ export interface ResumeListItem {
   contactPhone: string | null;
   contactMax: string | null;
   archive: boolean;
+  /** Готовый поисковый URL hh.ru; null — не настроен. */
+  hhSearchQuery: string | null;
 }
 
 /** Параметры запроса `GET /resume`. */
@@ -51,6 +53,8 @@ export interface ResumeCreateInput {
   contactEmail?: string | null;
   contactPhone?: string | null;
   contactMax?: string | null;
+  /** Готовый поисковый URL hh.ru. */
+  hhSearchQuery?: string | null;
 }
 
 /**
@@ -75,6 +79,8 @@ export interface ResumeUpdateInput {
   contactEmail?: string | null;
   contactPhone?: string | null;
   contactMax?: string | null;
+  /** Готовый поисковый URL hh.ru; null или пустая строка — очистить. */
+  hhSearchQuery?: string | null;
   archive?: boolean;
 }
 
@@ -332,6 +338,42 @@ export interface ResumeSkillSuggestionsResult {
   ok: true;
   resumeId: number;
   skills: ResumeSkillInput[];
+}
+
+/** Поисковая фраза резюме — элемент ответа `GET /resume/:id/search-phrases`. */
+export interface ResumeSearchPhrase {
+  id: number;
+  resumeId: number;
+  /** Поисковая фраза для hh.ru (уникальна в рамках резюме). */
+  phrase: string;
+}
+
+/** Тело запроса `POST /resume/:id/search-phrases` — добавление фразы. */
+export interface ResumeSearchPhraseInput {
+  phrase: string;
+}
+
+/** Тело запроса `PUT /resume/:id/search-phrases` — замена списка фраз целиком. */
+export interface ResumeSearchPhrasesReplaceInput {
+  phrases: ResumeSearchPhraseInput[];
+}
+
+/** Стоп-слово резюме — элемент ответа `GET /resume/:id/stop-words`. */
+export interface ResumeStopWord {
+  id: number;
+  resumeId: number;
+  /** Стоп-слово: вакансии с ним в названии признаются негодными. */
+  word: string;
+}
+
+/** Тело запроса `POST /resume/:id/stop-words` — добавление стоп-слова. */
+export interface ResumeStopWordInput {
+  word: string;
+}
+
+/** Тело запроса `PUT /resume/:id/stop-words` — замена списка стоп-слов целиком. */
+export interface ResumeStopWordsReplaceInput {
+  words: ResumeStopWordInput[];
 }
 
 /** Ответ `GET /resume/:id/markdown` — markdown резюме и путь к сформированному файлу. */

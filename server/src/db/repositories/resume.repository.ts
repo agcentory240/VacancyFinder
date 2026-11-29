@@ -19,6 +19,8 @@ export interface ResumeListItem {
   contactPhone: string | null;
   contactMax: string | null;
   archive: boolean;
+  /** Готовый поисковый URL hh.ru; null — не настроен. */
+  hhSearchQuery: string | null;
 }
 
 interface ResumeRow {
@@ -38,6 +40,7 @@ interface ResumeRow {
   contact_phone: string | null;
   contact_max: string | null;
   archive: number;
+  hh_search_query: string | null;
 }
 
 /** Список колонок для чтения — единый источник для всех SELECT. */
@@ -58,6 +61,7 @@ const RESUME_COLUMNS = [
   'contact_phone',
   'contact_max',
   'archive',
+  'hh_search_query',
 ].join(', ');
 
 function toListItem(row: ResumeRow): ResumeListItem {
@@ -78,6 +82,7 @@ function toListItem(row: ResumeRow): ResumeListItem {
     contactPhone: row.contact_phone,
     contactMax: row.contact_max,
     archive: Number(row.archive) === 1,
+    hhSearchQuery: row.hh_search_query,
   };
 }
 
@@ -121,6 +126,7 @@ export interface CreateResumeInput {
   contactEmail?: string | null;
   contactPhone?: string | null;
   contactMax?: string | null;
+  hhSearchQuery?: string | null;
 }
 
 /** Создаёт резюме и возвращает сохранённую запись. */
@@ -129,8 +135,9 @@ export function createResume(input: CreateResumeInput): ResumeListItem {
     .prepare(
       `INSERT INTO resume (
          name, last_name, first_name, middle_name, position, specializations, about,
-         city, age, contact_whatsapp, contact_telegram, contact_email, contact_phone, contact_max
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         city, age, contact_whatsapp, contact_telegram, contact_email, contact_phone, contact_max,
+         hh_search_query
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       input.name,
@@ -147,6 +154,7 @@ export function createResume(input: CreateResumeInput): ResumeListItem {
       input.contactEmail ?? null,
       input.contactPhone ?? null,
       input.contactMax ?? null,
+      input.hhSearchQuery ?? null,
     );
 
   const id = Number(result.lastInsertRowid);
@@ -173,6 +181,7 @@ export interface ResumePatch {
   contactEmail?: string | null;
   contactPhone?: string | null;
   contactMax?: string | null;
+  hhSearchQuery?: string | null;
   archive?: boolean;
 }
 
@@ -191,6 +200,7 @@ const PATCH_COLUMNS: Record<keyof ResumePatch, string> = {
   contactEmail: 'contact_email',
   contactPhone: 'contact_phone',
   contactMax: 'contact_max',
+  hhSearchQuery: 'hh_search_query',
   archive: 'archive',
 };
 
@@ -244,6 +254,8 @@ const CHILD_TABLES = [
   { table: 'resume_educations', columns: ['name', 'specialty', 'level', 'graduation_year'] },
   { table: 'resume_courses', columns: ['name', 'organization', 'specialty', 'graduation_year'] },
   { table: 'resume_skills', columns: ['name'] },
+  { table: 'resume_search_phrases', columns: ['phrase'] },
+  { table: 'resume_stop_words', columns: ['word'] },
   {
     table: 'resume_projects',
     columns: ['name', 'url', 'description', 'stack', 'role', 'ai_description'],
@@ -291,8 +303,8 @@ export function duplicateResume(id: number): ResumeListItem | null {
         `INSERT INTO resume (
            name, last_name, first_name, middle_name, position, specializations, about,
            city, age, contact_whatsapp, contact_telegram, contact_email, contact_phone,
-           contact_max, archive
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+           contact_max, hh_search_query, archive
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
       )
       .run(
         `${source.name} ${copySuffix()}`,
@@ -309,6 +321,7 @@ export function duplicateResume(id: number): ResumeListItem | null {
         source.contact_email,
         source.contact_phone,
         source.contact_max,
+        source.hh_search_query,
       );
 
     newId = Number(result.lastInsertRowid);

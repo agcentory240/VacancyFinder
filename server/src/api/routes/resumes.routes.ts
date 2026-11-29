@@ -27,7 +27,11 @@ const OPTIONAL_TEXT_FIELDS = [
   'contactEmail',
   'contactPhone',
   'contactMax',
+  'hhSearchQuery',
 ] as const;
+
+/** Максимальная длина поискового URL hh.ru. */
+const MAX_HH_SEARCH_QUERY_LENGTH = 4000;
 
 type OptionalTextField = (typeof OPTIONAL_TEXT_FIELDS)[number];
 
@@ -217,6 +221,14 @@ resumesRouter.post('/resume', (req, res) => {
     }
   }
 
+  if ((optional.hhSearchQuery?.length ?? 0) > MAX_HH_SEARCH_QUERY_LENGTH) {
+    res.status(400).json({
+      ok: false,
+      error: `Поисковый запрос hh.ru не длиннее ${MAX_HH_SEARCH_QUERY_LENGTH} символов`,
+    });
+    return;
+  }
+
   const age = readAge(body.age);
 
   if (!age.ok) {
@@ -319,6 +331,14 @@ resumesRouter.patch('/resume/:resume_id', (req, res) => {
     if (parsed.value !== undefined) {
       patch[field] = parsed.value;
     }
+  }
+
+  if ((patch.hhSearchQuery?.length ?? 0) > MAX_HH_SEARCH_QUERY_LENGTH) {
+    res.status(400).json({
+      ok: false,
+      error: `Поисковый запрос hh.ru не длиннее ${MAX_HH_SEARCH_QUERY_LENGTH} символов`,
+    });
+    return;
   }
 
   if (body.age !== undefined) {

@@ -19,6 +19,7 @@ const tabs = [
   { value: 'projects', label: 'Проекты', segment: 'projects' },
   { value: 'stats', label: 'Статистика', segment: 'stats' },
   { value: 'browser', label: 'Настройки браузера', segment: 'browser' },
+  { value: 'search', label: 'Настройки поиска', segment: 'search' },
 ] as const;
 
 export function ResumeDetailPage() {
@@ -107,7 +108,8 @@ export function ResumeDetailPage() {
                   <Fragment key={tab.value}>
                     {tab.value === 'main' ||
                     tab.value === 'stats' ||
-                    tab.value === 'browser' ? (
+                    tab.value === 'browser' ||
+                    tab.value === 'search' ? (
                       <div role="separator" className="my-1 h-px w-full shrink-0 bg-border" />
                     ) : null}
                     <TabsTrigger
