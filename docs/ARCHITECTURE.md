@@ -115,6 +115,25 @@ db/client.ts             — node:sqlite (DatabaseSync), PRAGMA, миграци�
    отклонённые получают `status = 'rejected'` и `viewed = 1`, если решение не выставлено вручную.
 5. Прогресс и счётчики `aiChecked` / `aiRejected` / `aiErrors` пишутся в `jobs`.
 
+### 4.1.2 Детальный анализ вакансий
+
+Выполняется автоматически в задаче `vacancy_search` сразу после предварительной
+ИИ-фильтрации (раздел 4.1.1) — по вакансиям, прошедшим её (`status IS NULL`,
+`ai_analyzed = 0`). Ручной запуск:
+
+1. `POST /api/vacancies/ai-analysis` создаёт задачу `vacancy_ai_analysis` (`queued`)
+   с `resume_id` и возвращает `202 { jobId }`; при активной задаче — `409`.
+2. Сервис берёт вакансии «Не размечено» (`status IS NULL`, `ai_analyzed = 0`).
+3. Для вакансий без полного текста открывается карточка hh.ru в persistent-профиле резюме,
+   текст блока `.vacancy-description` очищается и сохраняется в `vacancy_full_text`
+   и в JSON-артефакт; фиксируется признак «Вы откликнулись» (`responded`).
+4. Вакансии с полным текстом отправляются в `deepseek-flash` пачками по 5; в промпт
+   передаются навыки, опыт и дополнительные блоки резюме (`aiDescription`).
+5. Модель возвращает `score` (0..100) и текст анализа; результаты пишутся в `ai_score`,
+   `ai_analysis`, `ai_analyzed = 1`. Категоричное требование отсутствующего навыка
+   даёт `score = 0`.
+6. Прогресс и счётчики `aiParsed` / `aiAnalyzed` / `aiErrors` пишутся в `jobs`.
+
 ### 4.2 Матчинг
 
 1. После успешного прогона ставится задача `match`.
@@ -168,6 +187,7 @@ db/client.ts             — node:sqlite (DatabaseSync), PRAGMA, миграци�
 | GET | `/api/vacancies` | Список найденных вакансий, свежие сверху: `limit` (1..200) + `cursor`; фильтры статусов `include_rejected` (false), `include_ignored` (true), `include_wrong_profile` (false), `include_viewed` (false), комбинируются жёстким AND с фильтром просмотра; ответ `{ ok, items, total, nextCursor }` |
 | POST | `/api/vacancies/search` | Постановка поиска вакансий в очередь: `resume_id`, `search_period` (7/3/1/0). Ответ `202 { jobId }` |
 | POST | `/api/vacancies/ai-filter` | Постановка в очередь ИИ-фильтрации по стоп-словам для всех непросмотренных вакансий (`viewed = 0`); `ai_filtered` не учитывается. Ответ `202 { jobId }`; при активной задаче — `409` |
+| POST | `/api/vacancies/ai-analysis` | Постановка в очередь детального анализа вакансий «Не размечено» по резюме: `{ resume_id }`. Ответ `202 { jobId }`; при активной задаче — `409` |
 | GET | `/api/jobs` | Список задач |
 | GET | `/api/jobs/:id` | Статус, прогресс и ошибка задачи |
 | POST | `/api/jobs/:id/cancel` | Отмена задачи, которая ещё не начиналась (`queued`); иначе `409` |

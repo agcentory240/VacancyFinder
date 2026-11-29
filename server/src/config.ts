@@ -11,8 +11,8 @@ if (existsSync(ENV_FILE)) {
 }
 
 const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
-const DEFAULT_DEEPSEEK_MODEL = 'deepseek-chat';
-const DEFAULT_DEEPSEEK_TIMEOUT_MS = 60_000;
+const DEFAULT_DEEPSEEK_MODEL = 'deepseek-flash';
+const DEFAULT_DEEPSEEK_TIMEOUT_MS = 120_000;
 const DEFAULT_DEEPSEEK_MAX_RETRIES = 3;
 
 /** Настройки клиента DeepSeek. */

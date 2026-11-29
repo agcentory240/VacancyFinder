@@ -3,6 +3,7 @@
 // из очереди и запускает её обработчик. Длительная работа не блокирует HTTP.
 import { getNextQueuedJob, hasRunningJob, startJob } from '../db/repositories/job.repository.js';
 import { runUnviewedVacanciesAiFilter } from '../services/vacancy-ai-filter-job.service.js';
+import { runVacancyAiAnalysis } from '../services/vacancy-ai-analysis-job.service.js';
 import { runVacancySearch } from '../services/vacancy-search.service.js';
 
 /** Период опроса очереди, мс. */
@@ -50,6 +51,8 @@ async function tick(): Promise<void> {
       await runVacancySearch(job.id);
     } else if (job.type === 'vacancy_ai_filter') {
       await runUnviewedVacanciesAiFilter(job.id);
+    } else if (job.type === 'vacancy_ai_analysis') {
+      await runVacancyAiAnalysis(job.id);
     } else {
       log(`unknown job type: ${job.type}`);
     }

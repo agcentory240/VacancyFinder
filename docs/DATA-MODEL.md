@@ -473,7 +473,8 @@ API:
 `server/src/db/migrations/0018_add_vacancy_user_fields.sql`,
 `server/src/db/migrations/0019_extend_vacancy_status_rejected.sql`,
 `server/src/db/migrations/0020_add_vacancy_ai_filter.sql`,
-`server/src/db/migrations/0021_add_vacancy_parsed_at.sql`.
+`server/src/db/migrations/0021_add_vacancy_parsed_at.sql`,
+`server/src/db/migrations/0023_add_vacancy_ai_analysis.sql`.
 
 | Колонка | Тип | Описание |
 | --- | --- | --- |
@@ -488,10 +489,15 @@ API:
 | `status` | TEXT | Решение пользователя: `applied` («Откликнулись»), `wrong_profile` («Не тот профиль»), `ignored` («Не учитываем»), `rejected` («Отклонено»); NULL — не размечено |
 | `ai_filtered` | INTEGER NOT NULL DEFAULT 0 | 0/1 — вакансия уже проверена ИИ-фильтром по стоп-словам (повторно не проверяется) |
 | `ai_reason_first` | TEXT | Очень краткая причина вердикта ИИ; NULL — ещё не проверялась |
+| `ai_score` | INTEGER | Процент соответствия из детального анализа, 0..100; NULL — анализ не выполнялся |
+| `ai_analysis` | TEXT | Текст детального анализа с рекомендациями; NULL — анализ не выполнялся |
+| `ai_analyzed` | INTEGER NOT NULL DEFAULT 0 | 0/1 — вакансия прошла детальный ИИ-анализ (повторно не анализируется) |
+| `responded` | INTEGER NOT NULL DEFAULT 0 | 0/1 — на странице вакансии найден признак «Вы откликнулись» |
 | `parsed_at` | TEXT NOT NULL DEFAULT `''` | Время последней фиксации вакансии парсером (ISO-8601 UTC); у записей до миграции 0021 — пустая строка |
 
 Инварианты: `id` уникален — одна запись на вакансию hh.ru; `viewed IN (0, 1)`;
-`ai_filtered IN (0, 1)`;
+`ai_filtered IN (0, 1)`; `ai_analyzed IN (0, 1)`; `responded IN (0, 1)`;
+`ai_score IS NULL OR ai_score BETWEEN 0 AND 100`;
 `status IS NULL OR status IN ('applied', 'wrong_profile', 'ignored', 'rejected')` (проверяется CHECK).
 
 Вакансии записываются в таблицу при сборе задачи `vacancy_search`: сервис делает upsert
@@ -524,11 +530,23 @@ API:
 поэтому уже проверенные вакансии прогоняются повторно. Профили и стоп-слова передаются
 модели одним блоком, правила записи вердиктов те же.
 
+Детальный анализ (`POST /api/vacancies/ai-analysis`, задача `vacancy_ai_analysis`):
+
+- берутся вакансии `status IS NULL` («Не размечено») с `ai_analyzed = 0`;
+- для вакансий с пустым `vacancy_full_text` открывается карточка hh.ru в браузере резюме:
+  текст блока `.vacancy-description` очищается от HTML и пробелов, пишется в
+  `vacancy_full_text` и в JSON-артефакт `resume/<resume_id>/vacancies/hh.ru/<id>.json`;
+  там же фиксируется признак «Вы откликнулись» (`responded`);
+- вакансии с полным текстом отправляются в DeepSeek Flash пачками по 5;
+- результат: `ai_score` (0..100), `ai_analysis` (текст с рекомендациями), `ai_analyzed = 1`;
+- категоричное требование навыка, которого нет у кандидата ни в резюме, ни в дополнительных
+  блоках (`aiDescription`), даёт `ai_score = 0`.
+
 API списка и очистки:
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
-| GET | `/vacancies` | Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`). Параметры `limit` (1..200, по умолчанию 50), `cursor` (`<parsed_at>|<id>` из `nextCursor` предыдущего ответа) и фильтры статусов: `include_rejected` (по умолчанию `false`), `include_ignored` (по умолчанию `true`), `include_wrong_profile` (по умолчанию `false`), `include_viewed` (по умолчанию `false`; `true`/`1`). Фильтры комбинируются жёстким AND: вакансия видна, если её статус разрешён переключателем И она проходит фильтр просмотренности; вакансии с `status = NULL` и `applied` показываются всегда. Ответ `{ ok: true, items, total, nextCursor }`, где элемент — `{ id, name, company, description, url, status, aiReason, parsedAt }`, `total` — количество вакансий с учётом фильтров, `nextCursor = null` — данных больше нет. |
+| GET | `/vacancies` | Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`). Параметры `limit` (1..200, по умолчанию 50), `cursor` (`<parsed_at>|<id>` из `nextCursor` предыдущего ответа) и фильтры статусов: `include_rejected` (по умолчанию `false`), `include_ignored` (по умолчанию `true`), `include_wrong_profile` (по умолчанию `false`), `include_viewed` (по умолчанию `false`; `true`/`1`). Фильтры комбинируются жёстким AND: вакансия видна, если её статус разрешён переключателем И она проходит фильтр просмотренности; вакансии с `status = NULL` и `applied` показываются всегда. Ответ `{ ok: true, items, total, nextCursor }`, где элемент — `{ id, name, company, description, url, status, aiReason, aiScore, aiAnalysis, parsedAt }`, `total` — количество вакансий с учётом фильтров, `nextCursor = null` — данных больше нет. |
 | PATCH | `/vacancies/:vacancy_id` | Сохраняет решение пользователя по вакансии. Тело `{ status, viewed? }`, где `status` — `applied` / `wrong_profile` / `ignored` / `rejected`, `viewed` по умолчанию `true`. Ответ `{ ok: true }`; неизвестная вакансия — `404`. |
 | DELETE | `/vacancies/resume/:resume_id` | Удаляет JSON-файлы каталога `vacancies`, записи `vacancies` с этими `id` и все задачи очереди по резюме. Ответ `{ ok: true, removedFiles, removedVacancies, removedJobs }`. Если по резюме выполняется задача (`running`) — `409`, ничего не удаляется. |
 
@@ -584,7 +602,7 @@ HTTP-запрос.
 | Колонка | Тип | Ограничения | Описание |
 | --- | --- | --- | --- |
 | `id` | INTEGER | PK AUTOINCREMENT | |
-| `type` | TEXT | NOT NULL, CHECK IN (`vacancy_search`, `vacancy_ai_filter`) | Тип задачи |
+| `type` | TEXT | NOT NULL, CHECK IN (`vacancy_search`, `vacancy_ai_filter`, `vacancy_ai_analysis`) | Тип задачи |
 | `status` | TEXT | NOT NULL DEFAULT `queued`, CHECK IN (`queued`, `running`, `succeeded`, `partial`, `failed`, `cancelled`) | Статус задачи |
 | `resume_id` | INTEGER | NULL, FK → `resume.id` ON DELETE CASCADE | Резюме, по которому идёт поиск |
 | `search_period` | INTEGER | NULL, CHECK IN (7, 3, 1, 0) | Период поиска (дни; 0 — всё время) |

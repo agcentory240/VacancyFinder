@@ -248,6 +248,44 @@ vacanciesRouter.post('/vacancies/ai-filter', (_req, res) => {
 });
 
 /**
+ * POST /vacancies/ai-analysis — ставит в очередь детальный анализ вакансий
+ * «Не размечено»: сбор полного текста через браузер и оценка соответствия резюме.
+ * Тело: `{ resume_id }`. Работа выполняется обработчиком задач,
+ * панель опрашивает `GET /jobs/:id`.
+ */
+vacanciesRouter.post('/vacancies/ai-analysis', (req, res) => {
+  const body = asBody(req.body);
+  const resumeId = Number(body.resume_id);
+
+  if (!Number.isInteger(resumeId) || resumeId <= 0) {
+    res.status(400).json({ ok: false, error: 'Укажите корректный resume_id' });
+    return;
+  }
+
+  try {
+    if (!getResumeById(resumeId)) {
+      res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+      return;
+    }
+
+    // Не более одной активной задачи одновременно.
+    if (hasActiveJob()) {
+      res.status(409).json({ ok: false, error: 'Дождитесь завершения текущей задачи' });
+      return;
+    }
+
+    const job = createJob({ type: 'vacancy_ai_analysis', resumeId });
+
+    res.status(202).json({ ok: true, jobId: job.id, status: job.status });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+/**
  * DELETE /vacancies/resume/:resume_id — очищает вакансии резюме:
  * файлы артефактов, записи таблицы `vacancies` и задачи очереди по резюме.
  * Пока по резюме выполняется парсинг (`running`) — `409`.

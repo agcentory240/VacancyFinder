@@ -17,3 +17,9 @@ export const HH_SERP_SELECTORS = {
   /** Снаппет «требования». */
   requirement: '[data-qa="vacancy-serp__vacancy_snippet_requirement"]',
 } as const;
+
+/** CSS-селекторы страницы карточки вакансии hh.ru. */
+export const HH_VACANCY_SELECTORS = {
+  /** Блок с полным описанием вакансии. */
+  description: '.vacancy-description, [data-qa="vacancy-description"]',
+} as const;

@@ -35,6 +35,31 @@ export interface VacancyAiVerdict {
   reason: string;
 }
 
+/** Вакансия, которой нужен сбор полного текста через браузер. */
+export interface VacancyDetailCandidate {
+  id: string;
+  url: string;
+  name: string;
+  company: string | null;
+}
+
+/** Вакансия с полным текстом, готовая к детальному ИИ-анализу. */
+export interface VacancyAiAnalysisCandidate {
+  id: string;
+  name: string;
+  company: string | null;
+  fullText: string;
+}
+
+/** Результат детального ИИ-анализа одной вакансии. */
+export interface VacancyAiAnalysisResult {
+  id: string;
+  /** Процент соответствия, 0..100. */
+  score: number;
+  /** Текст анализа с рекомендациями. */
+  analysis: string;
+}
+
 /** Результат upsert: сколько строк добавлено и сколько обновлено. */
 export interface VacancyUpsertResult {
   inserted: number;
@@ -81,6 +106,10 @@ export interface VacancyListItem {
   status: string | null;
   /** Краткий ответ ИИ-фильтра; null — ещё не проверялась. */
   aiReason: string | null;
+  /** Процент соответствия из детального анализа; null — не выполнялся. */
+  aiScore: number | null;
+  /** Текст детального анализа; null — не выполнялся. */
+  aiAnalysis: string | null;
   /** Время последней фиксации парсером, ISO-8601 UTC. */
   parsedAt: string;
 }
@@ -110,6 +139,8 @@ interface VacancyListRow {
   url: string | null;
   status: string | null;
   ai_reason_first: string | null;
+  ai_score: number | null;
+  ai_analysis: string | null;
   parsed_at: string;
 }
 
@@ -296,6 +327,124 @@ export function listUnviewedVacancies(): VacancyAiCandidate[] {
 }
 
 /**
+ * Вакансии «Не размечено» (`status IS NULL`), которым нужен сбор полного текста:
+ * есть URL, текст ещё не собран, детальный анализ не выполнялся.
+ */
+export function listVacanciesPendingDetail(): VacancyDetailCandidate[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, url, name, company
+       FROM vacancies
+       WHERE source = 'hh'
+         AND status IS NULL
+         AND ai_analyzed = 0
+         AND url IS NOT NULL AND TRIM(url) <> ''
+         AND (vacancy_full_text IS NULL OR TRIM(vacancy_full_text) = '')
+       ORDER BY id ASC`,
+    )
+    .all() as unknown as Array<{
+    id: string;
+    url: string;
+    name: string;
+    company: string | null;
+  }>;
+
+  return rows.map((row) => ({
+    id: row.id,
+    url: row.url,
+    name: row.name,
+    company: row.company,
+  }));
+}
+
+/**
+ * Сохраняет полный текст вакансии и признак «Вы откликнулись».
+ * Возвращает false, если вакансия не найдена.
+ */
+export function updateVacancyFullText(
+  id: string,
+  fullText: string,
+  responded: boolean,
+): boolean {
+  const result = getDb()
+    .prepare(
+      `UPDATE vacancies
+       SET vacancy_full_text = ?, responded = ?
+       WHERE source = 'hh' AND id = ?`,
+    )
+    .run(fullText, responded ? 1 : 0, id);
+
+  return Number(result.changes) > 0;
+}
+
+/**
+ * Вакансии «Не размечено» с собранным полным текстом, ещё не прошедшие
+ * детальный ИИ-анализ (`ai_analyzed = 0`).
+ */
+export function listVacanciesPendingAiAnalysis(): VacancyAiAnalysisCandidate[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, name, company, vacancy_full_text
+       FROM vacancies
+       WHERE source = 'hh'
+         AND status IS NULL
+         AND ai_analyzed = 0
+         AND vacancy_full_text IS NOT NULL
+         AND TRIM(vacancy_full_text) <> ''
+       ORDER BY id ASC`,
+    )
+    .all() as unknown as Array<{
+    id: string;
+    name: string;
+    company: string | null;
+    vacancy_full_text: string;
+  }>;
+
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    company: row.company,
+    fullText: row.vacancy_full_text,
+  }));
+}
+
+/**
+ * Сохраняет результаты детального ИИ-анализа: процент, текст анализа и признак
+ * `ai_analyzed = 1`. Обновление идёт одной транзакцией (пачка ≤ 500).
+ * Возвращает число изменённых строк.
+ */
+export function applyVacancyAiAnalysis(results: readonly VacancyAiAnalysisResult[]): number {
+  if (results.length === 0) {
+    return 0;
+  }
+
+  const db = getDb();
+  let changed = 0;
+
+  db.exec('BEGIN');
+
+  try {
+    const update = db.prepare(
+      `UPDATE vacancies
+       SET ai_score = ?, ai_analysis = ?, ai_analyzed = 1
+       WHERE source = 'hh' AND id = ?`,
+    );
+
+    for (const result of results) {
+      const changedRows = update.run(result.score, result.analysis, result.id);
+      changed += Number(changedRows.changes);
+    }
+
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+
+  return changed;
+}
+
+/**
  * Сохраняет вердикты ИИ: ставит `ai_filtered = 1` и причину.
  * Отклонённая вакансия дополнительно помечается «Отклонено» и просмотренной,
  * но только если пользователь ещё не выставил решение вручную (status = NULL).
@@ -382,7 +531,7 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
 
   const rows = db
     .prepare(
-      `SELECT id, name, company, description, url, status, ai_reason_first, parsed_at
+      `SELECT id, name, company, description, url, status, ai_reason_first, ai_score, ai_analysis, parsed_at
        FROM vacancies
        WHERE ${conditions.join(' AND ')}
        ORDER BY parsed_at DESC, id DESC
@@ -402,6 +551,8 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
       url: row.url,
       status: row.status,
       aiReason: row.ai_reason_first,
+      aiScore: row.ai_score === null ? null : Number(row.ai_score),
+      aiAnalysis: row.ai_analysis,
       parsedAt: row.parsed_at,
     })),
     total: Number(totalRow.total),

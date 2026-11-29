@@ -2,7 +2,7 @@
 import { getDb } from '../client.js';
 
 /** Допустимые типы задач. */
-export type JobType = 'vacancy_search' | 'vacancy_ai_filter';
+export type JobType = 'vacancy_search' | 'vacancy_ai_filter' | 'vacancy_ai_analysis';
 
 /** Допустимые статусы задачи. */
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
@@ -21,6 +21,10 @@ export interface JobStats {
   aiRejected?: number;
   /** Сколько вакансий не удалось проверить из-за сбоя ИИ. */
   aiErrors?: number;
+  /** Сколько вакансий получили полный текст при детальном парсинге. */
+  aiParsed?: number;
+  /** Сколько вакансий прошли детальный ИИ-анализ. */
+  aiAnalyzed?: number;
 }
 
 /** Задача очереди в доменном виде. */

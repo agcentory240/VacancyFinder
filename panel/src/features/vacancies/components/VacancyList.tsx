@@ -3,9 +3,18 @@ import { VACANCY_STATUSES } from '@shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { fetchResumes } from '@/features/resumes/store/resumeSlice';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/shared/lib/format-date';
 import { Button } from '@/shared/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/ui/select';
 import { Switch } from '@/shared/ui/switch';
 
 import { vacancyService } from '../api/vacancy.service';
@@ -25,6 +34,19 @@ const STATUS_CLASSES: Record<VacancyStatus, string> = {
   ignored: 'bg-muted text-muted-foreground',
   rejected: 'bg-destructive/10 text-destructive',
 };
+
+/** Цвет бейджа процента соответствия: зелёный / жёлтый / красный. */
+function scoreClass(score: number): string {
+  if (score >= 70) {
+    return 'bg-emerald-100 text-emerald-700';
+  }
+
+  if (score >= 40) {
+    return 'bg-amber-100 text-amber-700';
+  }
+
+  return 'bg-destructive/10 text-destructive';
+}
 
 /** Финальные статусы задачи: опрос можно прекращать. */
 const FINAL_JOB_STATUSES: readonly JobStatus[] = [
@@ -64,6 +86,19 @@ export function VacancyList() {
   const [aiFilterError, setAiFilterError] = useState<string | null>(null);
   /** id задачи, по которой уже показано уведомление о завершении. */
   const announcedJobIdRef = useRef<number | null>(null);
+  const dispatch = useAppDispatch();
+  const { items: resumes } = useAppSelector((state) => state.resumes);
+  /** id резюме, по которому запускается детальный анализ. */
+  const [analysisResumeId, setAnalysisResumeId] = useState('');
+  const [analysisJob, setAnalysisJob] = useState<{ id: number; status: JobStatus } | null>(null);
+  const [isStartingAnalysis, setStartingAnalysis] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  /** id задачи анализа, по которой уже показано уведомление о завершении. */
+  const announcedAnalysisJobIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    void dispatch(fetchResumes({ withArchive: false }));
+  }, [dispatch]);
 
   const loadFirstPage = useCallback(async () => {
     setLoading(true);
@@ -135,6 +170,84 @@ export function VacancyList() {
       clearInterval(timer);
     };
   }, [aiJobId, loadFirstPage]);
+
+  const analysisJobId = analysisJob?.id ?? null;
+  const isAnalysisRunning = analysisJob !== null && !FINAL_JOB_STATUSES.includes(analysisJob.status);
+
+  useEffect(() => {
+    if (analysisJobId === null) {
+      return;
+    }
+
+    const jobId = analysisJobId;
+    let cancelled = false;
+
+    async function poll(): Promise<void> {
+      try {
+        const job = await vacancyService.getJob(jobId);
+
+        if (cancelled) {
+          return;
+        }
+
+        setAnalysisJob({ id: job.id, status: job.status });
+
+        if (
+          FINAL_JOB_STATUSES.includes(job.status) &&
+          announcedAnalysisJobIdRef.current !== job.id
+        ) {
+          announcedAnalysisJobIdRef.current = job.id;
+
+          if (job.status === 'succeeded' || job.status === 'partial') {
+            toast.success(job.errorMessage ?? `Детальный анализ завершён, задача #${job.id}`);
+          } else {
+            toast.error(job.errorMessage ?? `Детальный анализ не выполнен, задача #${job.id}`);
+          }
+
+          void loadFirstPage();
+        }
+      } catch {
+        // Сбой опроса не критичен — повторим на следующем интервале.
+      }
+    }
+
+    void poll();
+    const timer = setInterval(() => void poll(), 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [analysisJobId, loadFirstPage]);
+
+  async function handleStartAnalysis(): Promise<void> {
+    if (isStartingAnalysis || isAnalysisRunning) {
+      return;
+    }
+
+    const resumeId = Number(analysisResumeId);
+
+    if (!Number.isInteger(resumeId) || resumeId <= 0) {
+      setAnalysisError('Выберите резюме для детального анализа');
+      return;
+    }
+
+    setStartingAnalysis(true);
+    setAnalysisError(null);
+
+    try {
+      const result = await vacancyService.startAiAnalysis(resumeId);
+
+      setAnalysisJob({ id: result.jobId, status: result.status });
+      toast.success(`Детальный анализ поставлен в очередь, задача #${result.jobId}`);
+    } catch (cause) {
+      setAnalysisError(
+        cause instanceof Error ? cause.message : 'Не удалось запустить детальный анализ',
+      );
+    } finally {
+      setStartingAnalysis(false);
+    }
+  }
 
   async function handleStartAiFilter(): Promise<void> {
     if (isStartingAiFilter || isAiFilterRunning) {
@@ -241,10 +354,37 @@ export function VacancyList() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={analysisResumeId} onValueChange={setAnalysisResumeId}>
+            <SelectTrigger className="w-[220px]" aria-label="Резюме для детального анализа">
+              <SelectValue placeholder="Резюме для анализа" />
+            </SelectTrigger>
+            <SelectContent>
+              {resumes.map((resume) => (
+                <SelectItem key={resume.id} value={String(resume.id)}>
+                  {resume.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           <Button
             variant="outline"
-            disabled={isLoading || isStartingAiFilter || isAiFilterRunning}
+            disabled={
+              isLoading ||
+              isStartingAnalysis ||
+              isAnalysisRunning ||
+              isAiFilterRunning ||
+              resumes.length === 0
+            }
+            onClick={() => void handleStartAnalysis()}
+          >
+            {isAnalysisRunning ? 'Анализирует…' : 'Детальный анализ'}
+          </Button>
+
+          <Button
+            variant="outline"
+            disabled={isLoading || isStartingAiFilter || isAiFilterRunning || isAnalysisRunning}
             onClick={() => void handleStartAiFilter()}
           >
             {isAiFilterRunning ? 'ИИ фильтрует…' : 'Отфильтровать по стоп словам'}
@@ -312,14 +452,20 @@ export function VacancyList() {
         </p>
       </div>
 
-      {(aiJob || aiFilterError) && (
+      {(aiJob || aiFilterError || analysisJob || analysisError) && (
         <div className="space-y-1">
           {aiJob && (
             <p className="text-sm text-muted-foreground">
               Задача ИИ-фильтрации #{aiJob.id}: {JOB_STATUS_LABELS[aiJob.status]}
             </p>
           )}
+          {analysisJob && (
+            <p className="text-sm text-muted-foreground">
+              Задача детального анализа #{analysisJob.id}: {JOB_STATUS_LABELS[analysisJob.status]}
+            </p>
+          )}
           {aiFilterError && <p className="text-sm text-destructive">{aiFilterError}</p>}
+          {analysisError && <p className="text-sm text-destructive">{analysisError}</p>}
         </div>
       )}
 
@@ -360,20 +506,33 @@ export function VacancyList() {
                   </p>
                 </div>
 
-                {vacancy.status ? (
-                  <span
-                    className={cn(
-                      'rounded-full px-2.5 py-0.5 text-xs font-medium',
-                      STATUS_CLASSES[vacancy.status],
-                    )}
-                  >
-                    {STATUS_LABELS.get(vacancy.status) ?? vacancy.status}
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                    Не размечено
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {vacancy.aiScore !== null && (
+                    <span
+                      className={cn(
+                        'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                        scoreClass(vacancy.aiScore),
+                      )}
+                    >
+                      {vacancy.aiScore}%
+                    </span>
+                  )}
+
+                  {vacancy.status ? (
+                    <span
+                      className={cn(
+                        'rounded-full px-2.5 py-0.5 text-xs font-medium',
+                        STATUS_CLASSES[vacancy.status],
+                      )}
+                    >
+                      {STATUS_LABELS.get(vacancy.status) ?? vacancy.status}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                      Не размечено
+                    </span>
+                  )}
+                </div>
               </div>
 
               {vacancy.description && (
@@ -384,6 +543,9 @@ export function VacancyList() {
 
               <div className="space-y-1 text-xs text-muted-foreground">
                 <p>Ответ ИИ: {vacancy.aiReason ?? 'ещё не проверялась'}</p>
+                <p className="whitespace-pre-line">
+                  Детальный анализ: {vacancy.aiAnalysis ?? 'ещё не выполнялся'}
+                </p>
                 {vacancy.parsedAt && <p>Спарсена: {formatDateTime(vacancy.parsedAt)}</p>}
               </div>
 

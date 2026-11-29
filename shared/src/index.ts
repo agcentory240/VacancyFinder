@@ -447,7 +447,7 @@ export interface VacancySearchStartInput {
 }
 
 /** Тип длительной задачи очереди. */
-export type JobType = 'vacancy_search' | 'vacancy_ai_filter';
+export type JobType = 'vacancy_search' | 'vacancy_ai_filter' | 'vacancy_ai_analysis';
 
 /** Статус длительной задачи. */
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
@@ -460,6 +460,10 @@ export interface JobStats {
   updated?: number;
   skipped?: number;
   errors?: number;
+  /** Сколько вакансий получили полный текст при детальном парсинге. */
+  aiParsed?: number;
+  /** Сколько вакансий прошли детальный ИИ-анализ. */
+  aiAnalyzed?: number;
 }
 
 /** Задача очереди — элемент ответа `GET /jobs`, `GET /jobs/:id`. */
@@ -498,6 +502,13 @@ export interface VacancySearchStartResult {
 
 /** Ответ `POST /vacancies/ai-filter` — задача ИИ-фильтрации поставлена в очередь. */
 export interface VacancyAiFilterStartResult {
+  ok: true;
+  jobId: number;
+  status: JobStatus;
+}
+
+/** Ответ `POST /vacancies/ai-analysis` — задача детального анализа поставлена в очередь. */
+export interface VacancyAiAnalysisStartResult {
   ok: true;
   jobId: number;
   status: JobStatus;
@@ -554,6 +565,10 @@ export interface VacancyListItem {
   status: VacancyStatus | null;
   /** Краткий ответ ИИ-фильтра; null — вакансия ещё не проверялась. */
   aiReason: string | null;
+  /** Процент соответствия из детального анализа, 0..100; null — анализ не выполнялся. */
+  aiScore: number | null;
+  /** Текст детального анализа с рекомендациями; null — анализ не выполнялся. */
+  aiAnalysis: string | null;
   /** Время последней фиксации парсером, ISO-8601 UTC. */
   parsedAt: string;
 }

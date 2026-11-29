@@ -19,7 +19,9 @@ import {
 import { getResumeById } from '../db/repositories/resume.repository.js';
 import { upsertHhVacancies } from '../db/repositories/vacancy.repository.js';
 
+import { analyzeVacanciesForResume } from './vacancy-ai-analysis.service.js';
 import { filterVacanciesByStopWords } from './vacancy-ai-filter.service.js';
+import { parseVacanciesDetails } from './vacancy-detail.service.js';
 
 /** Предел глубины выдачи на одну фразу (hh.ru отдаёт ограниченное число страниц). */
 const MAX_PAGES = 20;
@@ -133,6 +135,8 @@ export async function runVacancySearch(jobId: number): Promise<void> {
     aiChecked: 0,
     aiRejected: 0,
     aiErrors: 0,
+    aiParsed: 0,
+    aiAnalyzed: 0,
   };
   const delay = requestDelayMs();
 
@@ -206,7 +210,7 @@ export async function runVacancySearch(jobId: number): Promise<void> {
       currentPhrase: 'ИИ-фильтрация по стоп-словам',
       totalPages: null,
       processedPages: 0,
-      progress: 90,
+      progress: 82,
     });
 
     let aiError: string | null = null;
@@ -216,7 +220,7 @@ export async function runVacancySearch(jobId: number): Promise<void> {
         resumeId,
         onProgress: (processed, total) => {
           const ratio = total > 0 ? processed / total : 1;
-          updateJobProgress(jobId, { progress: Math.min(99, 90 + Math.round(ratio * 9)) });
+          updateJobProgress(jobId, { progress: Math.min(90, 82 + Math.round(ratio * 8)) });
         },
       });
 
@@ -226,6 +230,53 @@ export async function runVacancySearch(jobId: number): Promise<void> {
     } catch (error) {
       // Сбор вакансий уже выполнен — сбой ИИ не отменяет результат, но задача `partial`.
       aiError = error instanceof Error ? error.message : String(error);
+      stats.aiErrors += 1;
+      updateJobStats(jobId, stats);
+    }
+
+    // Детальный анализ: сразу после предварительной фильтрации и только по её
+    // результатам. Отклонённые вакансии получили status = 'rejected' и в выборку
+    // `status IS NULL` не попадают.
+    updateJobProgress(jobId, {
+      currentPhrase: 'Сбор полного текста вакансий',
+      totalPages: null,
+      processedPages: 0,
+      progress: 90,
+    });
+
+    try {
+      const detail = await parseVacanciesDetails({
+        resumeId,
+        onProgress: (processed, total) => {
+          const ratio = total > 0 ? processed / total : 1;
+          updateJobProgress(jobId, { progress: Math.min(95, 90 + Math.round(ratio * 5)) });
+        },
+      });
+
+      stats.aiParsed = detail.parsed;
+      stats.aiErrors += detail.errors;
+      updateJobStats(jobId, stats);
+
+      updateJobProgress(jobId, {
+        currentPhrase: 'Детальный ИИ-анализ вакансий',
+        totalPages: null,
+        processedPages: 0,
+        progress: 95,
+      });
+
+      const analysis = await analyzeVacanciesForResume({
+        resumeId,
+        onProgress: (processed, total) => {
+          const ratio = total > 0 ? processed / total : 1;
+          updateJobProgress(jobId, { progress: Math.min(99, 95 + Math.round(ratio * 4)) });
+        },
+      });
+
+      stats.aiAnalyzed = analysis.analyzed;
+      updateJobStats(jobId, stats);
+    } catch (error) {
+      const detailError = error instanceof Error ? error.message : String(error);
+      aiError = aiError ? `${aiError}; ${detailError}` : detailError;
       stats.aiErrors += 1;
       updateJobStats(jobId, stats);
     }

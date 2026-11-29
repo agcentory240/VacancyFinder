@@ -2,6 +2,7 @@
 import type {
   Job,
   JobCancelResult,
+  VacancyAiAnalysisStartResult,
   VacancyAiFilterStartResult,
   VacancyCleanupResult,
   VacancyListResult,
@@ -63,6 +64,21 @@ export const vacancyService = {
     }
 
     return (await response.json()) as VacancyAiFilterStartResult;
+  },
+
+  /** Ставит в очередь детальный анализ вакансий «Не размечено» по резюме. */
+  async startAiAnalysis(resumeId: number): Promise<VacancyAiAnalysisStartResult> {
+    const response = await fetch(`${API_URL}/vacancies/ai-analysis`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resume_id: resumeId }),
+    });
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    return (await response.json()) as VacancyAiAnalysisStartResult;
   },
 
   /** Читает статус задачи — используется для polling прогресса. */

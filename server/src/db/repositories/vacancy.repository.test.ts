@@ -5,11 +5,15 @@ process.env.DB_PATH = ':memory:';
 const { migrate } = await import('../migrate.js');
 const { closeDb, getDb } = await import('../client.js');
 const {
+  applyVacancyAiAnalysis,
   applyVacancyAiVerdicts,
   deleteHhVacanciesByIds,
   listUnviewedVacancies,
   listVacancies,
+  listVacanciesPendingAiAnalysis,
   listVacanciesPendingAiFilter,
+  listVacanciesPendingDetail,
+  updateVacancyFullText,
   updateVacancyReview,
   upsertHhVacancies,
 } = await import('./vacancy.repository.js');
@@ -322,6 +326,8 @@ describe('listVacancies', () => {
       url: 'https://hh.ru/vacancy/803',
       status: 'rejected',
       aiReason: 'Другое направление',
+      aiScore: null,
+      aiAnalysis: null,
       parsedAt: '2999-03-01T00:00:00.000Z',
     });
     expect(first.nextCursor).toEqual({
@@ -502,5 +508,61 @@ describe('listUnviewedVacancies', () => {
       name: 'Pending',
       description: 'PHP',
     });
+  });
+});
+
+describe('detail parsing and AI analysis', () => {
+  it('selects only unmarked vacancies with url and without full text', () => {
+    upsertHhVacancies([
+      { id: '1301', url: 'https://hh.ru/vacancy/1301', name: 'Pending detail', company: null, description: null },
+      { id: '1302', url: 'https://hh.ru/vacancy/1302', name: 'Marked', company: null, description: null },
+    ]);
+    getDb().prepare("UPDATE vacancies SET status = 'ignored' WHERE id = '1302'").run();
+
+    const ids = listVacanciesPendingDetail().map((item) => item.id);
+
+    expect(ids).toContain('1301');
+    expect(ids).not.toContain('1302');
+  });
+
+  it('saves full text and responded flag', () => {
+    upsertHhVacancies([
+      { id: '1303', url: 'https://hh.ru/vacancy/1303', name: 'With text', company: null, description: null },
+    ]);
+
+    expect(updateVacancyFullText('1303', 'Полный текст вакансии', true)).toBe(true);
+
+    const row = getDb()
+      .prepare('SELECT vacancy_full_text, responded FROM vacancies WHERE id = ?')
+      .get('1303') as unknown as { vacancy_full_text: string; responded: number };
+
+    expect(row).toEqual({ vacancy_full_text: 'Полный текст вакансии', responded: 1 });
+    expect(listVacanciesPendingAiAnalysis().map((item) => item.id)).toContain('1303');
+  });
+
+  it('applies AI analysis and excludes vacancy from pending', () => {
+    upsertHhVacancies([
+      { id: '1304', url: 'https://hh.ru/vacancy/1304', name: 'Analyzed', company: null, description: null },
+    ]);
+    updateVacancyFullText('1304', 'Текст вакансии', false);
+
+    expect(
+      applyVacancyAiAnalysis([{ id: '1304', score: 73, analysis: 'Подходит частично' }]),
+    ).toBe(1);
+
+    const row = getDb()
+      .prepare('SELECT ai_score, ai_analysis, ai_analyzed FROM vacancies WHERE id = ?')
+      .get('1304') as unknown as {
+      ai_score: number;
+      ai_analysis: string;
+      ai_analyzed: number;
+    };
+
+    expect(row).toEqual({ ai_score: 73, ai_analysis: 'Подходит частично', ai_analyzed: 1 });
+    expect(listVacanciesPendingAiAnalysis().map((item) => item.id)).not.toContain('1304');
+  });
+
+  it('does nothing for empty analysis results', () => {
+    expect(applyVacancyAiAnalysis([])).toBe(0);
   });
 });
