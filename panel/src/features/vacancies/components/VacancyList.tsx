@@ -15,7 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
-import { Switch } from '@/shared/ui/switch';
 
 import { vacancyService } from '../api/vacancy.service';
 
@@ -67,10 +66,8 @@ const JOB_STATUS_LABELS: Record<JobStatus, string> = {
 };
 
 export function VacancyList() {
-  const [includeRejected, setIncludeRejected] = useState(false);
-  const [includeIgnored, setIncludeIgnored] = useState(true);
-  const [includeWrongProfile, setIncludeWrongProfile] = useState(false);
-  const [includeViewed, setIncludeViewed] = useState(false);
+  /** id выбранного резюме для фильтра списка; 'all' — все вакансии. */
+  const [selectedResumeId, setSelectedResumeId] = useState('all');
   const [items, setItems] = useState<VacancyListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -88,8 +85,8 @@ export function VacancyList() {
   const announcedJobIdRef = useRef<number | null>(null);
   const dispatch = useAppDispatch();
   const { items: resumes } = useAppSelector((state) => state.resumes);
-  /** id резюме, по которому запускается детальный анализ. */
-  const [analysisResumeId, setAnalysisResumeId] = useState('');
+  /** Фильтр списка по резюме: null — все вакансии. */
+  const listResumeId = selectedResumeId === 'all' ? null : Number(selectedResumeId);
   const [analysisJob, setAnalysisJob] = useState<{ id: number; status: JobStatus } | null>(null);
   const [isStartingAnalysis, setStartingAnalysis] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -105,12 +102,7 @@ export function VacancyList() {
     setError(null);
 
     try {
-      const result = await vacancyService.listVacancies(PAGE_SIZE, null, {
-        includeRejected,
-        includeIgnored,
-        includeWrongProfile,
-        includeViewed,
-      });
+      const result = await vacancyService.listVacancies(PAGE_SIZE, null, listResumeId);
       setItems(result.items);
       setTotal(result.total);
       setNextCursor(result.nextCursor);
@@ -119,7 +111,7 @@ export function VacancyList() {
     } finally {
       setLoading(false);
     }
-  }, [includeRejected, includeIgnored, includeWrongProfile, includeViewed]);
+  }, [listResumeId]);
 
   useEffect(() => {
     void loadFirstPage();
@@ -225,9 +217,9 @@ export function VacancyList() {
       return;
     }
 
-    const resumeId = Number(analysisResumeId);
+    const resumeId = Number(selectedResumeId);
 
-    if (!Number.isInteger(resumeId) || resumeId <= 0) {
+    if (selectedResumeId === 'all' || !Number.isInteger(resumeId) || resumeId <= 0) {
       setAnalysisError('Выберите резюме для детального анализа');
       return;
     }
@@ -271,24 +263,9 @@ export function VacancyList() {
     }
   }
 
-  /** Виден ли статус при текущем наборе переключателей фильтра. */
-  function isStatusVisible(status: VacancyStatus): boolean {
-    switch (status) {
-      case 'applied':
-        return true;
-      case 'ignored':
-        return includeIgnored;
-      case 'wrong_profile':
-        return includeWrongProfile;
-      case 'rejected':
-        return includeRejected;
-    }
-  }
-
   /**
    * Сохраняет решение по вакансии. Вакансия всегда помечается просмотренной,
-   * поэтому после решения остаётся в списке, только если включён показ
-   * просмотренных и новый статус разрешён текущими переключателями.
+   * но из списка не исчезает — список показывает все вакансии.
    */
   async function handleReview(vacancy: VacancyListItem, status: VacancyStatus): Promise<void> {
     if (busyId !== null) {
@@ -300,14 +277,9 @@ export function VacancyList() {
     try {
       await vacancyService.updateVacancy(vacancy.id, { status, viewed: true });
 
-      if (includeViewed && isStatusVisible(status)) {
-        setItems((current) =>
-          current.map((item) => (item.id === vacancy.id ? { ...item, status } : item)),
-        );
-      } else {
-        setItems((current) => current.filter((item) => item.id !== vacancy.id));
-        setTotal((current) => Math.max(0, current - 1));
-      }
+      setItems((current) =>
+        current.map((item) => (item.id === vacancy.id ? { ...item, status } : item)),
+      );
 
       toast.success(`Вакансия ${vacancy.id}: «${STATUS_LABELS.get(status) ?? status}»`);
     } catch (cause) {
@@ -326,12 +298,7 @@ export function VacancyList() {
     setLoadMoreError(null);
 
     try {
-      const result = await vacancyService.listVacancies(PAGE_SIZE, nextCursor, {
-        includeRejected,
-        includeIgnored,
-        includeWrongProfile,
-        includeViewed,
-      });
+      const result = await vacancyService.listVacancies(PAGE_SIZE, nextCursor, listResumeId);
       setItems((current) => [...current, ...result.items]);
       setTotal(result.total);
       setNextCursor(result.nextCursor);
@@ -348,18 +315,20 @@ export function VacancyList() {
     <section className="space-y-6 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Найденные вакансии</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Все найденные вакансии</h1>
           <p className="text-sm text-muted-foreground">
-            Вакансии, собранные парсером: свежие сверху.
+            Вакансии, собранные парсером: свежие сверху. При выборе резюме показываются только его
+            вакансии.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={analysisResumeId} onValueChange={setAnalysisResumeId}>
-            <SelectTrigger className="w-[220px]" aria-label="Резюме для детального анализа">
-              <SelectValue placeholder="Резюме для анализа" />
+          <Select value={selectedResumeId} onValueChange={setSelectedResumeId}>
+            <SelectTrigger className="w-[220px]" aria-label="Фильтр по резюме">
+              <SelectValue placeholder="Все резюме" />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="all">Все резюме</SelectItem>
               {resumes.map((resume) => (
                 <SelectItem key={resume.id} value={String(resume.id)}>
                   {resume.name}
@@ -375,7 +344,8 @@ export function VacancyList() {
               isStartingAnalysis ||
               isAnalysisRunning ||
               isAiFilterRunning ||
-              resumes.length === 0
+              resumes.length === 0 ||
+              selectedResumeId === 'all'
             }
             onClick={() => void handleStartAnalysis()}
           >
@@ -397,55 +367,11 @@ export function VacancyList() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-6">
-          <label
-            className="flex cursor-pointer items-center gap-3 text-sm font-medium"
-            htmlFor="vacancy-list-include-rejected"
-          >
-            <Switch
-              id="vacancy-list-include-rejected"
-              checked={includeRejected}
-              onCheckedChange={setIncludeRejected}
-            />
-            Показывать отклонённые
-          </label>
-
-          <label
-            className="flex cursor-pointer items-center gap-3 text-sm font-medium"
-            htmlFor="vacancy-list-include-ignored"
-          >
-            <Switch
-              id="vacancy-list-include-ignored"
-              checked={includeIgnored}
-              onCheckedChange={setIncludeIgnored}
-            />
-            Показывать игнорируемые
-          </label>
-
-          <label
-            className="flex cursor-pointer items-center gap-3 text-sm font-medium"
-            htmlFor="vacancy-list-include-wrong-profile"
-          >
-            <Switch
-              id="vacancy-list-include-wrong-profile"
-              checked={includeWrongProfile}
-              onCheckedChange={setIncludeWrongProfile}
-            />
-            Показывать с неподходящим профилем
-          </label>
-
-          <label
-            className="flex cursor-pointer items-center gap-3 text-sm font-medium"
-            htmlFor="vacancy-list-include-viewed"
-          >
-            <Switch
-              id="vacancy-list-include-viewed"
-              checked={includeViewed}
-              onCheckedChange={setIncludeViewed}
-            />
-            Показывать просмотренные
-          </label>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {selectedResumeId === 'all'
+            ? 'Показаны все вакансии'
+            : 'Показаны вакансии выбранного резюме'}
+        </p>
 
         <p className="text-sm text-muted-foreground">
           Показано {items.length} из {total}
@@ -484,9 +410,9 @@ export function VacancyList() {
         <div className="rounded-xl border bg-card p-4 shadow-xs">
           <p className="text-sm font-medium">Вакансий нет</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Запустите поиск вакансий — найденные вакансии появятся в этом списке. Отклонённые,
-            вакансии с неподходящим профилем и просмотренные скрыты, пока не включены
-            соответствующие фильтры.
+            {selectedResumeId === 'all'
+              ? 'Запустите поиск вакансий — все найденные вакансии появятся в этом списке.'
+              : 'По выбранному резюме вакансии не найдены. Запустите поиск или выберите другое резюме.'}
           </p>
         </div>
       )}

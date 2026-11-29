@@ -87,13 +87,10 @@ export interface VacancyListParams {
   /** Позиция, с которой продолжается выборка; null — с начала. */
   cursor: VacancyListCursor | null;
   /**
-   * Дополнительно показываемые статусы помимо «Не размечено» (`NULL`) и
-   * «Откликнулись» (`applied`), например `['ignored', 'wrong_profile']`.
-   * Статус, которого нет в списке, скрыт.
+   * Ограничить выборку вакансиями с этими id (связь с резюме через артефакты).
+   * null — без ограничения (все вакансии); пустой массив — пустая выборка.
    */
-  extraStatuses: readonly string[];
-  /** true — включать просмотренные вакансии; по умолчанию они скрыты. */
-  includeViewed: boolean;
+  vacancyIds: readonly string[] | null;
 }
 
 /** Строка списка найденных вакансий. */
@@ -490,9 +487,9 @@ export function applyVacancyAiVerdicts(verdicts: readonly VacancyAiVerdict[]): n
  * курсорная пагинация. Запрашивает `limit + 1` строк, чтобы определить наличие
  * следующей страницы.
  *
- * Фильтр статусов работает как жёсткое AND с фильтром просмотра: вакансия видна,
- * если её статус входит в набор видимых (`NULL`, `applied` + `extraStatuses`)
- * И она проходит фильтр просмотренности.
+ * Фильтров по статусу и просмотру нет — возвращаются все вакансии источника hh.
+ * Если задан `vacancyIds`, выборка ограничивается этими id (вакансии резюме),
+ * список передаётся в SQL как JSON-массив (функция `json_each`).
  */
 export function listVacancies(params: VacancyListParams): VacancyListPage {
   const db = getDb();
@@ -501,18 +498,9 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
   const filters = ["source = 'hh'"];
   const filterValues: Array<string | number> = [];
 
-  const visibleStatuses = [
-    'applied',
-    ...params.extraStatuses.filter((status) => status !== 'applied'),
-  ];
-
-  filters.push(
-    `(status IS NULL OR status IN (${visibleStatuses.map(() => '?').join(', ')}))`,
-  );
-  filterValues.push(...visibleStatuses);
-
-  if (!params.includeViewed) {
-    filters.push('viewed = 0');
+  if (params.vacancyIds !== null) {
+    filters.push('id IN (SELECT value FROM json_each(?))');
+    filterValues.push(JSON.stringify(params.vacancyIds));
   }
 
   const totalRow = db

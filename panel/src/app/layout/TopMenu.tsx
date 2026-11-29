@@ -83,7 +83,7 @@ export function TopMenu() {
               <MenubarItem asChild>
                 <Link to="/vacancies/list">
                   <ListChecks />
-                  Найденные вакансии
+                  Все найденные вакансии
                 </Link>
               </MenubarItem>
               <MenubarItem asChild>

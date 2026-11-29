@@ -28,14 +28,6 @@ async function readErrorMessage(response: Response): Promise<string> {
   return `Запрос не выполнен: ${response.status} ${response.statusText}`.trim();
 }
 
-/** Переключатели фильтра списка вакансий; комбинируются жёстким AND. */
-export interface VacancyListFilters {
-  includeRejected: boolean;
-  includeIgnored: boolean;
-  includeWrongProfile: boolean;
-  includeViewed: boolean;
-}
-
 export const vacancyService = {
   /** Ставит поиск вакансий в очередь и возвращает идентификатор задачи. */
   async startSearch(
@@ -125,23 +117,24 @@ export const vacancyService = {
     }
   },
 
-  /** Читает страницу списка найденных вакансий (свежие сверху). */
-    async listVacancies(
-      limit: number,
-      cursor: string | null,
-      filters: VacancyListFilters,
-    ): Promise<VacancyListResult> {
-      const params = new URLSearchParams({
-        limit: String(limit),
-        include_rejected: String(filters.includeRejected),
-        include_ignored: String(filters.includeIgnored),
-        include_wrong_profile: String(filters.includeWrongProfile),
-        include_viewed: String(filters.includeViewed),
-      });
-  
-      if (cursor) {
-        params.set('cursor', cursor);
-      }
+  /**
+   * Читает страницу списка найденных вакансий (свежие сверху).
+   * `resumeId` ограничивает выборку вакансиями резюме; null — все вакансии.
+   */
+  async listVacancies(
+    limit: number,
+    cursor: string | null,
+    resumeId: number | null,
+  ): Promise<VacancyListResult> {
+    const params = new URLSearchParams({ limit: String(limit) });
+
+    if (cursor) {
+      params.set('cursor', cursor);
+    }
+
+    if (resumeId !== null) {
+      params.set('resume_id', String(resumeId));
+    }
 
     const response = await fetch(`${API_URL}/vacancies?${params.toString()}`);
 

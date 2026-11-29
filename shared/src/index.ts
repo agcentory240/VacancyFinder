@@ -533,22 +533,16 @@ export interface VacancyCleanupResult {
 
 /**
  * Параметры запроса `GET /vacancies` — список найденных вакансий.
- * Фильтры статусов комбинируются жёстким AND с фильтром просмотра;
- * вакансии «Не размечено» и «Откликнулись» показываются всегда.
+ * Фильтров по статусу и просмотру нет — возвращаются все вакансии;
+ * `resume_id` ограничивает выборку вакансиями указанного резюме.
  */
 export interface VacancyListQuery {
   /** Размер страницы, по умолчанию 50, максимум 200. */
   limit?: number;
   /** Курсор следующей страницы из предыдущего ответа. */
   cursor?: string;
-  /** true — показывать «Отклонено»; по умолчанию false. */
-  include_rejected?: boolean;
-  /** false — скрыть «Не учитываем»; по умолчанию true. */
-  include_ignored?: boolean;
-  /** true — показывать «Не тот профиль»; по умолчанию false. */
-  include_wrong_profile?: boolean;
-  /** true — показывать просмотренные вакансии; по умолчанию false. */
-  include_viewed?: boolean;
+  /** ID резюме: только его найденные вакансии; не задан — все вакансии. */
+  resume_id?: number;
 }
 
 /** Элемент списка найденных вакансий — ответ `GET /vacancies`. */
@@ -577,7 +571,7 @@ export interface VacancyListItem {
 export interface VacancyListResult {
   ok: true;
   items: VacancyListItem[];
-  /** Всего вакансий с учётом фильтра (без учёта пагинации). */
+  /** Всего вакансий с учётом фильтра по резюме (без учёта пагинации). */
   total: number;
   /** Курсор следующей страницы; null — данных больше нет. */
   nextCursor: string | null;

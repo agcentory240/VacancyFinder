@@ -270,9 +270,6 @@ describe('vacancy AI filter fields', () => {
 });
 
 describe('listVacancies', () => {
-  /** Дополнительные видимые статусы: все статусы, переключаемые фильтрами. */
-  const ALL_STATUSES = ['ignored', 'wrong_profile', 'rejected'] as const;
-
   /** Вставляет вакансию со статусом и временем парсинга. */
   function insertVacancyRow(id: string, status: string | null, parsedAt: string): void {
     getDb()
@@ -310,12 +307,7 @@ describe('listVacancies', () => {
       '2999-03-01T00:00:00.000Z',
     );
 
-    const first = listVacancies({
-      limit: 2,
-      cursor: null,
-      extraStatuses: [...ALL_STATUSES],
-      includeViewed: true,
-    });
+    const first = listVacancies({ limit: 2, cursor: null, vacancyIds: null });
 
     expect(first.items.map((item) => item.id)).toEqual(['803', '802']);
     expect(first.items[0]).toEqual({
@@ -335,128 +327,50 @@ describe('listVacancies', () => {
       id: '802',
     });
 
-    const second = listVacancies({
-      limit: 2,
-      cursor: first.nextCursor,
-      extraStatuses: [...ALL_STATUSES],
-      includeViewed: true,
-    });
+    const second = listVacancies({ limit: 2, cursor: first.nextCursor, vacancyIds: null });
 
     expect(second.items[0]?.id).toBe('801');
     expect(second.items.map((item) => item.id)).not.toContain('803');
   });
 
   it('returns null cursor when the page is the last one', () => {
-    const page = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: [...ALL_STATUSES],
-      includeViewed: true,
-    });
+    const page = listVacancies({ limit: 200, cursor: null, vacancyIds: null });
 
     expect(page.items.length).toBeGreaterThan(0);
     expect(page.nextCursor).toBeNull();
     expect(page.total).toBe(page.items.length);
   });
 
-  it('hides rejected vacancies unless requested', () => {
-    const withoutRejected = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: ['ignored', 'wrong_profile'],
-      includeViewed: true,
-    });
-    const withRejected = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: [...ALL_STATUSES],
-      includeViewed: true,
-    });
-
-    expect(withoutRejected.items.some((item) => item.id === '803')).toBe(false);
-    expect(withRejected.items.some((item) => item.id === '803')).toBe(true);
-    expect(withRejected.total).toBeGreaterThan(withoutRejected.total);
-    expect(withoutRejected.total).toBe(withoutRejected.items.length);
-  });
-
-  it('hides ignored vacancies when the toggle is off', () => {
+  it('returns vacancies of all statuses including viewed ones', () => {
     insertVacancyRow('804', 'ignored', '2998-01-01T00:00:00.000Z');
     insertVacancyRow('805', 'wrong_profile', '2998-02-01T00:00:00.000Z');
+    insertVacancyRow('806', 'rejected', '2998-03-01T00:00:00.000Z');
+    getDb().prepare("UPDATE vacancies SET viewed = 1 WHERE id IN ('802', '804')").run();
 
-    const withoutIgnored = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: ['wrong_profile', 'rejected'],
-      includeViewed: true,
-    });
-    const withIgnored = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: [...ALL_STATUSES],
-      includeViewed: true,
-    });
+    const ids = listVacancies({ limit: 200, cursor: null, vacancyIds: null }).items.map(
+      (item) => item.id,
+    );
 
-    expect(withoutIgnored.items.some((item) => item.id === '804')).toBe(false);
-    expect(withIgnored.items.some((item) => item.id === '804')).toBe(true);
+    expect(ids).toEqual(expect.arrayContaining(['802', '804', '805', '806']));
   });
 
-  it('hides wrong_profile vacancies when the toggle is off', () => {
-    const withoutWrongProfile = listVacancies({
+  it('limits selection by vacancy ids', () => {
+    const page = listVacancies({
       limit: 200,
       cursor: null,
-      extraStatuses: ['ignored', 'rejected'],
-      includeViewed: true,
-    });
-    const withWrongProfile = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: [...ALL_STATUSES],
-      includeViewed: true,
+      vacancyIds: ['801', '803', 'missing'],
     });
 
-    expect(withoutWrongProfile.items.some((item) => item.id === '805')).toBe(false);
-    expect(withWrongProfile.items.some((item) => item.id === '805')).toBe(true);
+    expect(page.items.map((item) => item.id).sort()).toEqual(['801', '803']);
+    expect(page.total).toBe(2);
   });
 
-  it('combines status and viewed filters with AND', () => {
-    getDb().prepare("UPDATE vacancies SET viewed = 1 WHERE id = '804'").run();
+  it('returns empty page for empty vacancy ids', () => {
+    const page = listVacancies({ limit: 200, cursor: null, vacancyIds: [] });
 
-    const viewedIgnoredShown = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: ['ignored'],
-      includeViewed: true,
-    });
-    const viewedIgnoredHidden = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: ['ignored'],
-      includeViewed: false,
-    });
-
-    expect(viewedIgnoredShown.items.some((item) => item.id === '804')).toBe(true);
-    expect(viewedIgnoredHidden.items.some((item) => item.id === '804')).toBe(false);
-  });
-
-  it('hides viewed vacancies by default', () => {
-    getDb().prepare("UPDATE vacancies SET viewed = 1 WHERE id = '802'").run();
-
-    const withoutViewed = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: [...ALL_STATUSES],
-      includeViewed: false,
-    });
-    const withViewed = listVacancies({
-      limit: 200,
-      cursor: null,
-      extraStatuses: [...ALL_STATUSES],
-      includeViewed: true,
-    });
-
-    expect(withoutViewed.items.some((item) => item.id === '802')).toBe(false);
-    expect(withViewed.items.some((item) => item.id === '802')).toBe(true);
-    expect(withViewed.total).toBeGreaterThan(withoutViewed.total);
+    expect(page.items).toEqual([]);
+    expect(page.total).toBe(0);
+    expect(page.nextCursor).toBeNull();
   });
 });
 

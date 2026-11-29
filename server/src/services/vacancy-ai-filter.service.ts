@@ -2,10 +2,6 @@
 // Берёт вакансии из таблицы vacancies (ai_filtered = 0), которые были найдены для
 // конкретного резюме (id из JSON-артефактов), и пачками просит модель отделить
 // вакансии чужого направления. Результат пишется в vacancies.ai_filtered/ai_reason_first.
-import { existsSync, readdirSync } from 'node:fs';
-import path from 'node:path';
-
-import { getResumeArtifactsDir } from '../../parsers/hh/login-hh.js';
 import { getResumeById, listResumes } from '../db/repositories/resume.repository.js';
 import { listResumeStopWords } from '../db/repositories/resume-stop-word.repository.js';
 import {
@@ -17,6 +13,7 @@ import {
 } from '../db/repositories/vacancy.repository.js';
 
 import { chatJson, type ChatMessage } from './ai.service.js';
+import { listResumeVacancyIds } from './vacancy-artifacts.js';
 
 /** Сколько вакансий отправлять в одном запросе к модели. */
 const BATCH_SIZE = 100;
@@ -131,35 +128,6 @@ export function parseVacancyFilterPayload(value: unknown): VacancyAiVerdict[] {
   return verdicts;
 }
 
-/** Рекурсивно собирает id вакансий из JSON-артефактов в каталоге. */
-function collectVacancyIds(dir: string): string[] {
-  if (!existsSync(dir)) {
-    return [];
-  }
-
-  const ids: string[] = [];
-
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = path.join(dir, entry.name);
-
-    if (entry.isDirectory()) {
-      ids.push(...collectVacancyIds(fullPath));
-      continue;
-    }
-
-    if (entry.isFile() && entry.name.endsWith('.json')) {
-      ids.push(path.basename(entry.name, '.json'));
-    }
-  }
-
-  return ids;
-}
-
-/** id вакансий, найденных для резюме (связь через JSON-артефакты). */
-function listArtifactVacancyIds(resumeId: number): string[] {
-  return collectVacancyIds(path.join(getResumeArtifactsDir(resumeId), 'vacancies'));
-}
-
 /** Профиль кандидата для промпта: должность, специализации и «О себе». */
 function buildResumeProfile(resumeId: number): string | null {
   const resume = getResumeById(resumeId);
@@ -257,7 +225,7 @@ export async function filterVacanciesByStopWords(params: {
     return { checked: 0, rejected: 0, batches: 0, skippedReason: 'Резюме не найдено' };
   }
 
-  const candidates = listVacanciesPendingAiFilter(listArtifactVacancyIds(resumeId));
+  const candidates = listVacanciesPendingAiFilter(listResumeVacancyIds(resumeId));
 
   if (candidates.length === 0) {
     return { checked: 0, rejected: 0, batches: 0, skippedReason: 'Нет неотфильтрованных вакансий' };

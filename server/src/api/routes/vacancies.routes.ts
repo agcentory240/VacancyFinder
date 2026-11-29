@@ -8,6 +8,7 @@ import {
   updateVacancyReview,
   type VacancyListCursor,
 } from '../../db/repositories/vacancy.repository.js';
+import { listResumeVacancyIds } from '../../services/vacancy-artifacts.js';
 import { cleanupResumeVacancies } from '../../services/vacancy-cleanup.service.js';
 
 export const vacanciesRouter = Router();
@@ -52,15 +53,6 @@ function asBody(body: unknown): Body {
 
 function isSearchPeriod(value: unknown): value is SearchPeriod {
   return typeof value === 'number' && (SEARCH_PERIODS as readonly number[]).includes(value);
-}
-
-/** Разбирает булев query-параметр; отсутствие значения даёт `defaultValue`. */
-function readBoolean(value: unknown, defaultValue: boolean): boolean {
-  if (value === undefined || value === '') {
-    return defaultValue;
-  }
-
-  return value === 'true' || value === '1';
 }
 
 /**
@@ -114,10 +106,9 @@ vacanciesRouter.post('/vacancies/search', (req, res) => {
 /**
  * GET /vacancies — страница списка найденных вакансий, свежие сверху.
  * Пагинация курсорная: `limit` (1..200, по умолчанию 50) + `cursor`.
- * Фильтры статусов комбинируются жёстким AND с фильтром просмотра:
- * `include_rejected` (по умолчанию false), `include_ignored` (по умолчанию true),
- * `include_wrong_profile` (по умолчанию false), `include_viewed` (по умолчанию false).
- * Вакансии «Не размечено» и «Откликнулись» показываются всегда.
+ * Фильтров по статусу и просмотру нет — возвращаются все вакансии.
+ * Необязательный `resume_id` ограничивает выборку вакансиями этого резюме
+ * (связь через JSON-артефакты профиля).
  */
 vacanciesRouter.get('/vacancies', (req, res) => {
   const rawLimit = req.query.limit;
@@ -139,27 +130,35 @@ vacanciesRouter.get('/vacancies', (req, res) => {
     return;
   }
 
-  const includeRejected = readBoolean(req.query.include_rejected, false);
-  const includeIgnored = readBoolean(req.query.include_ignored, true);
-  const includeWrongProfile = readBoolean(req.query.include_wrong_profile, false);
-  const includeViewed = readBoolean(req.query.include_viewed, false);
+  const rawResumeId = req.query.resume_id;
+  let vacancyIds: string[] | null = null;
 
-  const extraStatuses: string[] = [];
+  if (rawResumeId !== undefined && rawResumeId !== '') {
+    const resumeId = Number(rawResumeId);
 
-  if (includeRejected) {
-    extraStatuses.push('rejected');
-  }
+    if (!Number.isInteger(resumeId) || resumeId <= 0) {
+      res.status(400).json({ ok: false, error: 'Укажите корректный resume_id' });
+      return;
+    }
 
-  if (includeIgnored) {
-    extraStatuses.push('ignored');
-  }
+    try {
+      if (!getResumeById(resumeId)) {
+        res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+        return;
+      }
 
-  if (includeWrongProfile) {
-    extraStatuses.push('wrong_profile');
+      vacancyIds = listResumeVacancyIds(resumeId);
+    } catch (error) {
+      res.status(500).json({
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
   }
 
   try {
-    const page = listVacancies({ limit, cursor, extraStatuses, includeViewed });
+    const page = listVacancies({ limit, cursor, vacancyIds });
 
     res.json({
       ok: true,
