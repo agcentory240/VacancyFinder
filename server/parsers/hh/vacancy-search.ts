@@ -8,6 +8,8 @@ import { HH_SERP_SELECTORS } from './selectors.js';
 export interface ParsedVacancy {
   /** ID вакансии hh.ru (из ссылки на страницу вакансии). */
   id: string;
+  /** Абсолютный URL карточки вакансии; null — ссылку извлечь не удалось. */
+  url: string | null;
   /** Название вакансии. */
   name: string;
   /** Компания или null, если скрыта. */
@@ -91,8 +93,19 @@ export async function parseSerpPage(page: Page, url: string): Promise<SerpPageRe
     );
     const description = [responsibility, requirement].filter(Boolean).join('\n\n');
 
+    let vacancyUrl: string | null = null;
+
+    if (href) {
+      try {
+        vacancyUrl = new URL(href, 'https://hh.ru').toString();
+      } catch {
+        vacancyUrl = null;
+      }
+    }
+
     vacancies.push({
       id,
+      url: vacancyUrl,
       name: name || `Вакансия ${id}`,
       company: company || null,
       description: description || null,

@@ -71,6 +71,7 @@ function saveVacancy(resumeId: number, vacancy: ParsedVacancy): void {
 
   const payload = {
     id: vacancy.id,
+    url: vacancy.url,
     name: vacancy.name,
     company: vacancy.company,
     description: vacancy.description,

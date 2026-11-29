@@ -467,42 +467,36 @@ API:
 | `last_run_at` | TEXT | |
 | `created_at` / `updated_at` | TEXT | |
 
-### 2.4 `vacancies` — нормализованные вакансии (реализовано)
+### 2.4 `vacancies` — вакансии hh.ru (реализовано)
 
-Миграция `server/src/db/migrations/0017_create_vacancies.sql`.
+Миграции: `server/src/db/migrations/0017_create_vacancies.sql`,
+`server/src/db/migrations/0018_add_vacancy_user_fields.sql`,
+`server/src/db/migrations/0019_extend_vacancy_status_rejected.sql`.
 
 | Колонка | Тип | Описание |
 | --- | --- | --- |
-| `id` | INTEGER PK | |
-| `source` | TEXT NOT NULL DEFAULT `hh` | Источник |
-| `external_id` | TEXT NOT NULL | id вакансии на hh.ru |
+| `id` | TEXT PK | id вакансии на hh.ru (из ссылки на карточку) |
+| `source` | TEXT NOT NULL DEFAULT `'hh'` | Источник вакансии |
 | `name` | TEXT NOT NULL | Название вакансии |
-| `employer_external_id` | TEXT | id работодателя |
-| `employer_name` | TEXT | Название компании |
-| `area_external_id` | TEXT | id региона |
-| `area_name` | TEXT | Название региона |
-| `salary_from` | INTEGER | NULL — не указана |
-| `salary_to` | INTEGER | NULL |
-| `currency` | TEXT | NULL, если зарплата не указана |
-| `salary_gross` | INTEGER | 0/1, NULL — неизвестно |
-| `experience` | TEXT | `noExperience` … `moreThan6` |
-| `employment` | TEXT | `full`, `part`, `project`, `volunteer`, `probation` |
-| `schedule` | TEXT | `fullDay`, `remote`, `flexible`, `shift`, `flyInFlyOut` |
-| `description_text` | TEXT | Текст описания (без HTML) |
-| `description_html` | TEXT | Оригинальный HTML |
-| `key_skills` | TEXT (JSON) | Массив навыков |
-| `published_at` | TEXT | Дата публикации на hh.ru |
-| `alternate_url` | TEXT | Ссылка на вакансию |
+| `company` | TEXT | Компания |
+| `description` | TEXT | Описание из снаппетов выдачи |
 | `vacancy_full_text` | TEXT | Полный текст вакансии; заполняется отдельным проходом |
-| `is_archived` | INTEGER NOT NULL DEFAULT 0 | Вакансия снята/в архиве |
-| `raw_json` | TEXT | Исходный ответ API (для отладки) |
-| `first_seen_at` | TEXT NOT NULL | |
-| `last_seen_at` | TEXT NOT NULL | Обновляется при каждом прогоне |
+| `url` | TEXT | Абсолютный URL карточки вакансии hh.ru; NULL — ссылку извлечь не удалось |
+| `viewed` | INTEGER NOT NULL DEFAULT 0 | 0/1 — вакансия просмотрена пользователем |
+| `status` | TEXT | Решение пользователя: `applied` («Откликнулись»), `wrong_profile` («Не тот профиль»), `ignored` («Не учитываем»), `rejected` («Отклонено»); NULL — не размечено |
 
-Инварианты: `UNIQUE (source, external_id)`; `salary_from <= salary_to`,
-если оба заданы. `published_at` и `alternate_url` допускают `NULL`: парсер выдачи
-hh.ru получает только название, компанию, ID и снаппет описания, остальные поля
-заполняются по мере обогащения из карточки вакансии.
+Инварианты: `id` уникален — одна запись на вакансию hh.ru; `viewed IN (0, 1)`;
+`status IS NULL OR status IN ('applied', 'wrong_profile', 'ignored', 'rejected')` (проверяется CHECK).
+
+Файлы найденных вакансий хранятся вне SQLite: `resume/<resume_id>/vacancies/hh.ru/<id>.json`.
+Таблица `vacancies` не содержит `resume_id`, поэтому связь «резюме ↔ вакансия» определяется
+через артефакты профиля: имя файла равно `id` вакансии.
+
+API очистки:
+
+| Метод | Путь | Назначение |
+| --- | --- | --- |
+| DELETE | `/vacancies/resume/:resume_id` | Удаляет JSON-файлы каталога `vacancies`, записи `vacancies` с этими `external_id` и все задачи очереди по резюме. Ответ `{ ok: true, removedFiles, removedVacancies, removedJobs }`. Если по резюме выполняется задача (`running`) — `409`, ничего не удаляется. |
 
 ### 2.5 `search_profile_vacancies` — связь «профиль ↔ найденная вакансия»
 
@@ -573,6 +567,8 @@ PK — составной `(search_profile_id, vacancy_id)`.
 (`running`) и завершённые (`succeeded`/`partial`/`failed`) → `409`. Отменить можно только
 задачу в статусе `queued`: она получает `cancelled`, `finished_at` и
 `error_message = 'Отменено пользователем'`; для остальных статусов — `409`.
+При очистке вакансий резюме (`DELETE /vacancies/resume/:resume_id`, раздел 2.4) удаляются
+все задачи этого резюме, кроме `running`; при наличии `running` очистка запрещена.
 
 API:
 

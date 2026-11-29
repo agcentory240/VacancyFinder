@@ -417,6 +417,27 @@ export interface BrowserProfileCloseResult {
 /** Период поиска вакансий: 7/3/1 — число дней, 0 — за всё время. */
 export type VacancySearchPeriod = 7 | 3 | 1 | 0;
 
+/**
+ * Решение пользователя по вакансии:
+ * `applied` — «Откликнулись», `wrong_profile` — «Не тот профиль»,
+ * `ignored` — «Не учитываем», `rejected` — «Отклонено».
+ * Не размеченная вакансия хранится со значением `null`.
+ */
+export type VacancyStatus = 'applied' | 'wrong_profile' | 'ignored' | 'rejected';
+
+/** Справочник статусов вакансии с подписями для интерфейса. */
+export const VACANCY_STATUSES = [
+  { code: 'applied', label: 'Откликнулись' },
+  { code: 'wrong_profile', label: 'Не тот профиль' },
+  { code: 'ignored', label: 'Не учитываем' },
+  { code: 'rejected', label: 'Отклонено' },
+] as const;
+
+/** Проверяет, что значение — допустимый статус вакансии. */
+export function isVacancyStatus(value: unknown): value is VacancyStatus {
+  return VACANCY_STATUSES.some((status) => status.code === value);
+}
+
 /** Тело запроса `POST /vacancies/search` — запуск поиска вакансий по резюме. */
 export interface VacancySearchStartInput {
   /** ID резюме, по которому выполняется поиск. */
@@ -479,4 +500,15 @@ export interface VacancySearchStartResult {
 export interface JobCancelResult {
   ok: true;
   job: Job;
+}
+
+/** Ответ `DELETE /vacancies/resume/:resume_id` — вакансии резюме очищены. */
+export interface VacancyCleanupResult {
+  ok: true;
+  /** Сколько JSON-файлов вакансий удалено. */
+  removedFiles: number;
+  /** Сколько записей `vacancies` удалено. */
+  removedVacancies: number;
+  /** Сколько задач очереди резюме удалено. */
+  removedJobs: number;
 }
