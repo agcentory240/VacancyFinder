@@ -1,6 +1,6 @@
-import type { VacancyListItem, VacancyStatus } from '@shared';
+import type { JobStatus, VacancyListItem, VacancyStatus } from '@shared';
 import { VACANCY_STATUSES } from '@shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { cn } from '@/lib/utils';
@@ -26,6 +26,24 @@ const STATUS_CLASSES: Record<VacancyStatus, string> = {
   rejected: 'bg-destructive/10 text-destructive',
 };
 
+/** Финальные статусы задачи: опрос можно прекращать. */
+const FINAL_JOB_STATUSES: readonly JobStatus[] = [
+  'succeeded',
+  'partial',
+  'failed',
+  'cancelled',
+];
+
+/** Подписи статусов задачи для пользователя. */
+const JOB_STATUS_LABELS: Record<JobStatus, string> = {
+  queued: 'в очереди',
+  running: 'выполняется',
+  succeeded: 'завершена',
+  partial: 'завершена частично',
+  failed: 'ошибка',
+  cancelled: 'отменена',
+};
+
 export function VacancyList() {
   const [includeRejected, setIncludeRejected] = useState(false);
   const [includeViewed, setIncludeViewed] = useState(false);
@@ -38,6 +56,12 @@ export function VacancyList() {
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   /** id вакансии, по которой выполняется сохранение решения. */
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Задача ИИ-фильтрации по стоп-словам; статус обновляется опросом. */
+  const [aiJob, setAiJob] = useState<{ id: number; status: JobStatus } | null>(null);
+  const [isStartingAiFilter, setStartingAiFilter] = useState(false);
+  const [aiFilterError, setAiFilterError] = useState<string | null>(null);
+  /** id задачи, по которой уже показано уведомление о завершении. */
+  const announcedJobIdRef = useRef<number | null>(null);
 
   const loadFirstPage = useCallback(async () => {
     setLoading(true);
@@ -61,6 +85,74 @@ export function VacancyList() {
   useEffect(() => {
     void loadFirstPage();
   }, [loadFirstPage]);
+
+  const aiJobId = aiJob?.id ?? null;
+  const isAiFilterRunning = aiJob !== null && !FINAL_JOB_STATUSES.includes(aiJob.status);
+
+  useEffect(() => {
+    if (aiJobId === null) {
+      return;
+    }
+
+    const jobId = aiJobId;
+    let cancelled = false;
+
+    async function poll(): Promise<void> {
+      try {
+        const job = await vacancyService.getJob(jobId);
+
+        if (cancelled) {
+          return;
+        }
+
+        setAiJob({ id: job.id, status: job.status });
+
+        if (FINAL_JOB_STATUSES.includes(job.status) && announcedJobIdRef.current !== job.id) {
+          announcedJobIdRef.current = job.id;
+
+          if (job.status === 'succeeded' || job.status === 'partial') {
+            toast.success(job.errorMessage ?? `ИИ-фильтрация завершена, задача #${job.id}`);
+          } else {
+            toast.error(job.errorMessage ?? `ИИ-фильтрация не выполнена, задача #${job.id}`);
+          }
+
+          void loadFirstPage();
+        }
+      } catch {
+        // Сбой опроса не критичен — повторим на следующем интервале.
+      }
+    }
+
+    void poll();
+    const timer = setInterval(() => void poll(), 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [aiJobId, loadFirstPage]);
+
+  async function handleStartAiFilter(): Promise<void> {
+    if (isStartingAiFilter || isAiFilterRunning) {
+      return;
+    }
+
+    setStartingAiFilter(true);
+    setAiFilterError(null);
+
+    try {
+      const result = await vacancyService.startAiFilter();
+
+      setAiJob({ id: result.jobId, status: result.status });
+      toast.success(`ИИ-фильтрация поставлена в очередь, задача #${result.jobId}`);
+    } catch (cause) {
+      setAiFilterError(
+        cause instanceof Error ? cause.message : 'Не удалось запустить ИИ-фильтрацию',
+      );
+    } finally {
+      setStartingAiFilter(false);
+    }
+  }
 
   /**
    * Сохраняет решение по вакансии. Вакансия всегда помечается просмотренной,
@@ -130,9 +222,19 @@ export function VacancyList() {
           </p>
         </div>
 
-        <Button variant="outline" disabled={isLoading} onClick={() => void loadFirstPage()}>
-          Обновить
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={isLoading || isStartingAiFilter || isAiFilterRunning}
+            onClick={() => void handleStartAiFilter()}
+          >
+            {isAiFilterRunning ? 'ИИ фильтрует…' : 'Отфильтровать по стоп словам'}
+          </Button>
+
+          <Button variant="outline" disabled={isLoading} onClick={() => void loadFirstPage()}>
+            Обновить
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs">
@@ -166,6 +268,17 @@ export function VacancyList() {
           Показано {items.length} из {total}
         </p>
       </div>
+
+      {(aiJob || aiFilterError) && (
+        <div className="space-y-1">
+          {aiJob && (
+            <p className="text-sm text-muted-foreground">
+              Задача ИИ-фильтрации #{aiJob.id}: {JOB_STATUS_LABELS[aiJob.status]}
+            </p>
+          )}
+          {aiFilterError && <p className="text-sm text-destructive">{aiFilterError}</p>}
+        </div>
+      )}
 
       {isLoading && <p className="text-sm text-muted-foreground">Загрузка вакансий…</p>}
 

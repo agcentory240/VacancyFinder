@@ -2,6 +2,7 @@
 import type {
   Job,
   JobCancelResult,
+  VacancyAiFilterStartResult,
   VacancyCleanupResult,
   VacancyListResult,
   VacancyReviewInput,
@@ -43,6 +44,17 @@ export const vacancyService = {
     }
 
     return (await response.json()) as VacancySearchStartResult;
+  },
+
+  /** Ставит в очередь ИИ-фильтрацию по стоп-словам всех непросмотренных вакансий. */
+  async startAiFilter(): Promise<VacancyAiFilterStartResult> {
+    const response = await fetch(`${API_URL}/vacancies/ai-filter`, { method: 'POST' });
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    return (await response.json()) as VacancyAiFilterStartResult;
   },
 
   /** Читает статус задачи — используется для polling прогресса. */

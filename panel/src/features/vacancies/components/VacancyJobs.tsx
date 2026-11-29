@@ -11,6 +11,7 @@ import { vacancyService } from '../api/vacancy.service';
 /** Подписи типов задач. */
 const JOB_TYPE_LABELS: Record<JobType, string> = {
   vacancy_search: 'Поиск вакансий',
+  vacancy_ai_filter: 'ИИ-фильтрация по стоп-словам',
 };
 
 /** Подписи статусов задачи для пользователя. */

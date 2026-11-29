@@ -200,6 +200,30 @@ vacanciesRouter.patch('/vacancies/:vacancy_id', (req, res) => {
 });
 
 /**
+ * POST /vacancies/ai-filter — ставит в очередь ручную ИИ-фильтрацию по стоп-словам
+ * для всех непросмотренных вакансий. Работа выполняется обработчиком задач,
+ * панель опрашивает `GET /jobs/:id`.
+ */
+vacanciesRouter.post('/vacancies/ai-filter', (_req, res) => {
+  try {
+    // Не более одной активной задачи одновременно.
+    if (hasActiveJob()) {
+      res.status(409).json({ ok: false, error: 'Дождитесь завершения текущей задачи' });
+      return;
+    }
+
+    const job = createJob({ type: 'vacancy_ai_filter' });
+
+    res.status(202).json({ ok: true, jobId: job.id, status: job.status });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+/**
  * DELETE /vacancies/resume/:resume_id — очищает вакансии резюме:
  * файлы артефактов, записи таблицы `vacancies` и задачи очереди по резюме.
  * Пока по резюме выполняется парсинг (`running`) — `409`.

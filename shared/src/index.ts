@@ -447,7 +447,7 @@ export interface VacancySearchStartInput {
 }
 
 /** Тип длительной задачи очереди. */
-export type JobType = 'vacancy_search';
+export type JobType = 'vacancy_search' | 'vacancy_ai_filter';
 
 /** Статус длительной задачи. */
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
@@ -491,6 +491,13 @@ export interface Job {
 
 /** Ответ `POST /vacancies/search` — задача поставлена в очередь. */
 export interface VacancySearchStartResult {
+  ok: true;
+  jobId: number;
+  status: JobStatus;
+}
+
+/** Ответ `POST /vacancies/ai-filter` — задача ИИ-фильтрации поставлена в очередь. */
+export interface VacancyAiFilterStartResult {
   ok: true;
   jobId: number;
   status: JobStatus;

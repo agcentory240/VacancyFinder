@@ -267,6 +267,30 @@ export function listVacanciesPendingAiFilter(
 }
 
 /**
+ * Возвращает все вакансии hh, которые ещё не просмотрены пользователем
+ * (`viewed = 0`) и не проверены ИИ-фильтром (`ai_filtered = 0`).
+ * Используется ручным запуском фильтрации из списка вакансий. Порядок — по id.
+ */
+export function listUnviewedVacanciesPendingAiFilter(): VacancyAiCandidate[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, name, company, description, vacancy_full_text
+       FROM vacancies
+       WHERE source = 'hh' AND viewed = 0 AND ai_filtered = 0
+       ORDER BY id ASC`,
+    )
+    .all() as unknown as VacancyAiCandidateRow[];
+
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    company: row.company,
+    description: row.description,
+    fullText: row.vacancy_full_text,
+  }));
+}
+
+/**
  * Сохраняет вердикты ИИ: ставит `ai_filtered = 1` и причину.
  * Отклонённая вакансия дополнительно помечается «Отклонено» и просмотренной,
  * но только если пользователь ещё не выставил решение вручную (status = NULL).

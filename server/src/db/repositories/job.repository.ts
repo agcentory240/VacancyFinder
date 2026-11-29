@@ -2,7 +2,7 @@
 import { getDb } from '../client.js';
 
 /** Допустимые типы задач. */
-export type JobType = 'vacancy_search';
+export type JobType = 'vacancy_search' | 'vacancy_ai_filter';
 
 /** Допустимые статусы задачи. */
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled';

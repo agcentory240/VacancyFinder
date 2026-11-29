@@ -6,10 +6,11 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { getResumeArtifactsDir } from '../../parsers/hh/login-hh.js';
-import { getResumeById } from '../db/repositories/resume.repository.js';
+import { getResumeById, listResumes } from '../db/repositories/resume.repository.js';
 import { listResumeStopWords } from '../db/repositories/resume-stop-word.repository.js';
 import {
   applyVacancyAiVerdicts,
+  listUnviewedVacanciesPendingAiFilter,
   listVacanciesPendingAiFilter,
   type VacancyAiCandidate,
   type VacancyAiVerdict,
@@ -18,7 +19,7 @@ import {
 import { chatJson, type ChatMessage } from './ai.service.js';
 
 /** Сколько вакансий отправлять в одном запросе к модели. */
-const BATCH_SIZE = 50;
+const BATCH_SIZE = 100;
 
 /** Максимум символов описания вакансии в промпте — экономия токенов. */
 const MAX_DESCRIPTION_CHARS = 1200;
@@ -32,13 +33,26 @@ const MAX_REASON_CHARS = 200;
 const SYSTEM_PROMPT = `Ты — технический рекрутер. На вход приходят профиль кандидата (резюме), его стоп-слова и список вакансий hh.ru. Для каждой вакансии реши, соответствует ли она профессиональному направлению кандидата.
 
 Правила:
-- Отклоняй (rejected = true) вакансию, если она относится к другому профессиональному направлению или требует технологий/навыков из стоп-слов кандидата. Пример: кандидат — PHP-разработчик, а вакансия — разработчик на Golang.
-- Не отклоняй вакансию только из-за нехватки части навыков или неполного совпадения названия, если направление то же.
+- Отклоняй (rejected = true) вакансию, если она относится к другому профессиональному направлению или её основной стек/технологии не совпадают со стеком резюме, либо требует технологий/навыков из стоп-слов кандидата. Пример: кандидат — PHP-разработчик, а вакансия — разработчик на Golang или Node.js.
+- Отклоняй также, если направление вакансии лишь близко/смежно профилю резюме, но не совпадает с ним точно: резюме задаёт строгое направление, и для смежной роли пользователь заведёт отдельное резюме. Не «натягивай» совпадение.
+- Не отклоняй вакансию только из-за нехватки части навыков, если направление и основной стек совпадают точно.
 - reason — очень краткая причина решения на русском, до 15 слов, без воды и без повторения названия вакансии.
 - Верни ровно по одной записи на каждую вакансию из входа; id не меняй и не выдумывай новые.
 
 Ответ — строго JSON без markdown:
 {"results":[{"id":"123","rejected":true,"reason":"Требуется Golang, кандидат — PHP-разработчик"}]}`;
+
+const SYSTEM_PROMPT_ALL = `Ты — технический рекрутер. На вход приходят профили всех резюме кандидата с их стоп-словами и список вакансий hh.ru. Для каждой вакансии реши, подходит ли она хотя бы одному резюме кандидата.
+
+Правила:
+- Отклоняй (rejected = true) вакансию, если она относится к профессиональному направлению, которого нет ни в одном резюме, или её основной стек/технологии не совпадают ни с одним резюме, либо требует технологий/навыков из стоп-слов соответствующего резюме.
+- Отклоняй также, если направление вакансии лишь близко/смежно профилям резюме, но не совпадает точно ни с одним из них: каждое резюме задаёт строгое направление, и для смежной роли пользователь заведёт отдельное резюме. Не «натягивай» совпадение.
+- Не отклоняй вакансию только из-за нехватки части навыков, если направление и стек совпадают точно хотя бы с одним резюме.
+- reason — очень краткая причина решения на русском, до 15 слов, без воды и без повторения названия вакансии.
+- Верни ровно по одной записи на каждую вакансию из входа; id не меняй и не выдумывай новые.
+
+Ответ — строго JSON без markdown:
+{"results":[{"id":"123","rejected":true,"reason":"Требуется Golang"}]}`;
 
 /** Результат прохода ИИ-фильтрации. */
 export interface VacancyAiFilterResult {
@@ -179,9 +193,51 @@ function toPromptVacancy(candidate: VacancyAiCandidate): Record<string, string |
 }
 
 /**
- * Прогоняет нефильтрованные вакансии резюме через модель батчами.
+ * Прогоняет кандидатов через модель батчами и сохраняет вердикты.
  * Ошибка запроса прерывает проход: уже сохранённые вердикты остаются в БД,
  * повторный запуск продолжит с непроверенных.
+ */
+async function runFilterBatches(params: {
+  candidates: VacancyAiCandidate[];
+  buildMessages: (batch: VacancyAiCandidate[]) => ChatMessage[];
+  /** Колбэк прогресса: сколько вакансий проверено из всего найденного. */
+  onProgress?: (processed: number, total: number) => void;
+}): Promise<{ checked: number; rejected: number; batches: number }> {
+  const { candidates, buildMessages, onProgress } = params;
+  let checked = 0;
+  let rejected = 0;
+  let batches = 0;
+
+  for (let start = 0; start < candidates.length; start += BATCH_SIZE) {
+    const batch = candidates.slice(start, start + BATCH_SIZE);
+    const batchIds = new Set(batch.map((candidate) => candidate.id));
+
+    const { data } = await chatJson(buildMessages(batch), parseVacancyFilterPayload, {
+      temperature: 0,
+      maxTokens: 3000,
+    });
+
+    // Защита от галлюцинаций: применяем вердикты только по вакансиям из этого батча.
+    const verdicts = data.filter((verdict) => batchIds.has(verdict.id));
+
+    if (verdicts.length === 0) {
+      throw new Error('Модель не вернула вердиктов по отправленным вакансиям');
+    }
+
+    applyVacancyAiVerdicts(verdicts);
+
+    checked += verdicts.length;
+    rejected += verdicts.filter((verdict) => verdict.rejected).length;
+    batches++;
+
+    onProgress?.(checked, candidates.length);
+  }
+
+  return { checked, rejected, batches };
+}
+
+/**
+ * Фильтрует вакансии конкретного резюме (найденные парсером для него) по стоп-словам.
  */
 export async function filterVacanciesByStopWords(params: {
   resumeId: number;
@@ -208,15 +264,9 @@ export async function filterVacanciesByStopWords(params: {
   }
 
   const stopWordsText = stopWords.join(', ');
-  let checked = 0;
-  let rejected = 0;
-  let batches = 0;
-
-  for (let start = 0; start < candidates.length; start += BATCH_SIZE) {
-    const batch = candidates.slice(start, start + BATCH_SIZE);
-    const batchIds = new Set(batch.map((candidate) => candidate.id));
-
-    const messages: ChatMessage[] = [
+  const result = await runFilterBatches({
+    candidates,
+    buildMessages: (batch) => [
       { role: 'system', content: SYSTEM_PROMPT },
       {
         role: 'user',
@@ -226,28 +276,99 @@ export async function filterVacanciesByStopWords(params: {
           `\nВакансии (JSON):\n${JSON.stringify(batch.map(toPromptVacancy))}`,
         ].join(''),
       },
-    ];
+    ],
+    onProgress,
+  });
 
-    const { data } = await chatJson(messages, parseVacancyFilterPayload, {
-      temperature: 0,
-      maxTokens: 3000,
-    });
+  return { ...result, skippedReason: null };
+}
 
-    // Защита от галлюцинаций: применяем вердикты только по вакансиям из этого батча.
-    const verdicts = data.filter((verdict) => batchIds.has(verdict.id));
+/** Профиль активного резюме вместе с его стоп-словами. */
+interface ResumeFilterProfile {
+  resumeId: number;
+  profile: string;
+  stopWords: string[];
+}
 
-    if (verdicts.length === 0) {
-      throw new Error('Модель не вернула вердиктов по отправленным вакансиям');
+/** Собирает профили и стоп-слова всех активных резюме. */
+function collectResumeFilterProfiles(): ResumeFilterProfile[] {
+  const profiles: ResumeFilterProfile[] = [];
+
+  for (const resume of listResumes({ withArchive: false })) {
+    const stopWords = listResumeStopWords(resume.id).map((item) => item.word);
+
+    if (stopWords.length === 0) {
+      continue;
     }
 
-    applyVacancyAiVerdicts(verdicts);
+    const parts = [
+      `Должность: ${resume.position}`,
+      `Специализации: ${resume.specializations}`,
+    ];
 
-    checked += verdicts.length;
-    rejected += verdicts.filter((verdict) => verdict.rejected).length;
-    batches++;
+    if (resume.about.trim()) {
+      parts.push(`О себе: ${truncate(resume.about, MAX_ABOUT_CHARS)}`);
+    }
 
-    onProgress?.(checked, candidates.length);
+    profiles.push({ resumeId: resume.id, profile: parts.join('\n'), stopWords });
   }
 
-  return { checked, rejected, batches, skippedReason: null };
+  return profiles;
+}
+
+/** Блок «резюме + стоп-слова» для промпта общего прохода. */
+function formatProfiles(profiles: ResumeFilterProfile[]): string {
+  return profiles
+    .map(
+      (item) =>
+        `Резюме #${item.resumeId}\n${item.profile}\nСтоп-слова: ${item.stopWords.join(', ')}`,
+    )
+    .join('\n\n');
+}
+
+/**
+ * Ручной проход из списка вакансий: фильтрует ВСЕ непросмотренные вакансии
+ * (`viewed = 0`, `ai_filtered = 0`) по стоп-словам активных резюме.
+ * Профили и стоп-слова всех активных резюме передаются модели одним блоком:
+ * вакансия отклоняется, если не подходит ни одному резюме или содержит
+ * стоп-слово соответствующего направления.
+ */
+export async function filterUnviewedVacanciesByStopWords(params: {
+  /** Колбэк прогресса: сколько вакансий проверено из всего найденного. */
+  onProgress?: (processed: number, total: number) => void;
+} = {}): Promise<VacancyAiFilterResult> {
+  const profiles = collectResumeFilterProfiles();
+
+  if (profiles.length === 0) {
+    return {
+      checked: 0,
+      rejected: 0,
+      batches: 0,
+      skippedReason: 'Ни у одного активного резюме нет стоп-слов',
+    };
+  }
+
+  const candidates = listUnviewedVacanciesPendingAiFilter();
+
+  if (candidates.length === 0) {
+    return { checked: 0, rejected: 0, batches: 0, skippedReason: 'Нет непросмотренных вакансий' };
+  }
+
+  const profilesText = formatProfiles(profiles);
+  const result = await runFilterBatches({
+    candidates,
+    buildMessages: (batch) => [
+      { role: 'system', content: SYSTEM_PROMPT_ALL },
+      {
+        role: 'user',
+        content: [
+          `Резюме кандидата:\n${profilesText}`,
+          `\n\nВакансии (JSON):\n${JSON.stringify(batch.map(toPromptVacancy))}`,
+        ].join(''),
+      },
+    ],
+    onProgress: params.onProgress,
+  });
+
+  return { ...result, skippedReason: null };
 }

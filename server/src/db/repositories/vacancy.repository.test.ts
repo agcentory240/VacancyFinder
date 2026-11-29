@@ -7,6 +7,7 @@ const { closeDb, getDb } = await import('../client.js');
 const {
   applyVacancyAiVerdicts,
   deleteHhVacanciesByIds,
+  listUnviewedVacanciesPendingAiFilter,
   listVacancies,
   listVacanciesPendingAiFilter,
   updateVacancyReview,
@@ -406,5 +407,28 @@ describe('updateVacancyReview', () => {
 
   it('returns false for unknown vacancy', () => {
     expect(updateVacancyReview('missing', { status: 'ignored', viewed: true })).toBe(false);
+  });
+});
+
+describe('listUnviewedVacanciesPendingAiFilter', () => {
+  it('returns only unviewed hh vacancies not yet ai-filtered', () => {
+    upsertHhVacancies([
+      { id: '1201', url: null, name: 'Viewed', company: null, description: null },
+      { id: '1202', url: null, name: 'Already filtered', company: null, description: null },
+      { id: '1203', url: null, name: 'Pending', company: null, description: 'PHP' },
+    ]);
+    getDb().prepare("UPDATE vacancies SET viewed = 1 WHERE id = '1201'").run();
+    getDb().prepare("UPDATE vacancies SET ai_filtered = 1 WHERE id = '1202'").run();
+
+    const pending = listUnviewedVacanciesPendingAiFilter();
+    const ids = pending.map((item) => item.id);
+
+    expect(ids).toContain('1203');
+    expect(ids).not.toContain('1201');
+    expect(ids).not.toContain('1202');
+    expect(pending.find((item) => item.id === '1203')).toMatchObject({
+      name: 'Pending',
+      description: 'PHP',
+    });
   });
 });
