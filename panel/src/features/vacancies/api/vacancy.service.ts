@@ -2,6 +2,7 @@
 import type {
   Job,
   JobCancelResult,
+  VacancyCleanupResult,
   VacancySearchPeriod,
   VacancySearchStartResult,
 } from '@shared';
@@ -84,5 +85,18 @@ export const vacancyService = {
     if (!response.ok) {
       throw new Error(await readErrorMessage(response));
     }
+  },
+
+  /** Удаляет все вакансии резюме: файлы, записи таблицы и задачи очереди. */
+  async cleanupVacancies(resumeId: number): Promise<VacancyCleanupResult> {
+    const response = await fetch(`${API_URL}/vacancies/resume/${resumeId}`, {
+      method: 'DELETE',
+    });
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    return (await response.json()) as VacancyCleanupResult;
   },
 };
