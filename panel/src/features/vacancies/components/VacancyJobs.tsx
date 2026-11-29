@@ -40,11 +40,6 @@ function isNotStarted(job: Job): boolean {
   return job.status === 'queued';
 }
 
-/** Удалять можно только незапущенные задачи — то же правило проверяет сервер. */
-function isDeletable(job: Job): boolean {
-  return job.status === 'queued' || job.status === 'cancelled';
-}
-
 /** Задача активна, пока стоит в очереди или выполняется. */
 function isActive(job: Job): boolean {
   return job.status === 'queued' || job.status === 'running';
@@ -213,31 +208,27 @@ export function VacancyJobs() {
 
               {job.errorMessage && <p className="text-xs text-destructive">{job.errorMessage}</p>}
 
-              {isDeletable(job) && (
-                <div className="flex flex-wrap gap-2">
-                  {isNotStarted(job) && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busyId === job.id}
-                      onClick={() => void handleCancel(job)}
-                    >
-                      Отменить
-                    </Button>
-                  )}
+              <div className="flex flex-wrap gap-2">
+                {isNotStarted(job) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busyId === job.id}
+                    onClick={() => void handleCancel(job)}
+                  >
+                    Отменить
+                  </Button>
+                )}
 
-                  {isDeletable(job) && (
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      disabled={busyId === job.id}
-                      onClick={() => void handleDelete(job)}
-                    >
-                      Удалить
-                    </Button>
-                  )}
-                </div>
-              )}
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={busyId === job.id}
+                  onClick={() => void handleDelete(job)}
+                >
+                  Удалить
+                </Button>
+              </div>
             </article>
           ))}
         </div>

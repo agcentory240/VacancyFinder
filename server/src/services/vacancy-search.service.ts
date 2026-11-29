@@ -17,10 +17,14 @@ import {
   updateJobStats,
 } from '../db/repositories/job.repository.js';
 import { getResumeById } from '../db/repositories/resume.repository.js';
-import { upsertHhVacancies } from '../db/repositories/vacancy.repository.js';
+import {
+  listPreselectedVacancyIds,
+  upsertHhVacancies,
+} from '../db/repositories/vacancy.repository.js';
 
 import { analyzeVacanciesForResume } from './vacancy-ai-analysis.service.js';
 import { filterVacanciesByStopWords } from './vacancy-ai-filter.service.js';
+import { listResumeVacancyIds } from './vacancy-artifacts.js';
 import { parseVacanciesDetails } from './vacancy-detail.service.js';
 
 /** Предел глубины выдачи на одну фразу (hh.ru отдаёт ограниченное число страниц). */
@@ -234,9 +238,10 @@ export async function runVacancySearch(jobId: number): Promise<void> {
       updateJobStats(jobId, stats);
     }
 
-    // Детальный анализ: сразу после предварительной фильтрации и только по её
-    // результатам. Отклонённые вакансии получили status = 'rejected' и в выборку
-    // `status IS NULL` не попадают.
+    // Автоматический детальный проход — только по вакансиям этого резюме,
+    // прошедшим предварительный фильтр и оставшимся «Не размечено».
+    const preselectedIds = listPreselectedVacancyIds(listResumeVacancyIds(resumeId));
+
     updateJobProgress(jobId, {
       currentPhrase: 'Сбор полного текста вакансий',
       totalPages: null,
@@ -247,6 +252,7 @@ export async function runVacancySearch(jobId: number): Promise<void> {
     try {
       const detail = await parseVacanciesDetails({
         resumeId,
+        vacancyIds: preselectedIds,
         onProgress: (processed, total) => {
           const ratio = total > 0 ? processed / total : 1;
           updateJobProgress(jobId, { progress: Math.min(95, 90 + Math.round(ratio * 5)) });
@@ -266,6 +272,7 @@ export async function runVacancySearch(jobId: number): Promise<void> {
 
       const analysis = await analyzeVacanciesForResume({
         resumeId,
+        vacancyIds: preselectedIds,
         onProgress: (processed, total) => {
           const ratio = total > 0 ? processed / total : 1;
           updateJobProgress(jobId, { progress: Math.min(99, 95 + Math.round(ratio * 4)) });

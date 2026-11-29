@@ -315,26 +315,17 @@ export function updateJobProgress(id: number, input: UpdateJobProgressInput): Jo
 }
 
 /** Результат удаления задачи. */
-export type DeleteJobResult = 'deleted' | 'not_found' | 'not_deletable';
+export type DeleteJobResult = 'deleted' | 'not_found';
 
-/** Статусы, в которых задачу можно удалить: она ещё не начиналась. */
-const DELETABLE_STATUSES: readonly JobStatus[] = ['queued', 'cancelled'];
-
-/** Удаляет задачу. Начатые (`running`) и завершённые задачи удалять нельзя. */
+/**
+ * Удаляет задачу любого статуса.
+ * Для `running` запись удаляется сразу; выполняющийся обработчик видит, что записи нет,
+ * и его последующие обновления прогресса/статуса становятся no-op.
+ */
 export function deleteJob(id: number): DeleteJobResult {
-  const job = getJobById(id);
+  const result = getDb().prepare('DELETE FROM jobs WHERE id = ?').run(id);
 
-  if (!job) {
-    return 'not_found';
-  }
-
-  if (!DELETABLE_STATUSES.includes(job.status)) {
-    return 'not_deletable';
-  }
-
-  getDb().prepare('DELETE FROM jobs WHERE id = ?').run(id);
-
-  return 'deleted';
+  return Number(result.changes) > 0 ? 'deleted' : 'not_found';
 }
 
 /** Результат отмены задачи. */

@@ -324,34 +324,120 @@ export function listUnviewedVacancies(): VacancyAiCandidate[] {
 }
 
 /**
+ * id вакансий, прошедших предварительный ИИ-фильтр и оставшихся «Не размечено»
+ * (`ai_filtered = 1 AND status IS NULL`). Автоматический детальный проход
+ * использует этот список, чтобы не брать вакансии, не участвовавшие в отборе.
+ */
+export function listPreselectedVacancyIds(vacancyIds: readonly string[]): string[] {
+  const unique = normalizeIds(vacancyIds);
+
+  if (unique.length === 0) {
+    return [];
+  }
+
+  const db = getDb();
+  const result: string[] = [];
+
+  for (const batch of chunk(unique, MAX_IDS_PER_QUERY)) {
+    const placeholders = batch.map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `SELECT id
+         FROM vacancies
+         WHERE source = 'hh'
+           AND ai_filtered = 1
+           AND status IS NULL
+           AND id IN (${placeholders})
+         ORDER BY id ASC`,
+      )
+      .all(...batch) as unknown as Array<{ id: string }>;
+
+    for (const row of rows) {
+      result.push(row.id);
+    }
+  }
+
+  return result;
+}
+
+/**
  * Вакансии «Не размечено» (`status IS NULL`), которым нужен сбор полного текста:
  * есть URL, текст ещё не собран, детальный анализ не выполнялся.
+ * `vacancyIds` ограничивает выборку конкретными вакансиями (например, прошедшими
+ * предварительный фильтр); без аргумента выбираются все подходящие.
  */
-export function listVacanciesPendingDetail(): VacancyDetailCandidate[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT id, url, name, company
-       FROM vacancies
-       WHERE source = 'hh'
-         AND status IS NULL
-         AND ai_analyzed = 0
-         AND url IS NOT NULL AND TRIM(url) <> ''
-         AND (vacancy_full_text IS NULL OR TRIM(vacancy_full_text) = '')
-       ORDER BY id ASC`,
-    )
-    .all() as unknown as Array<{
-    id: string;
-    url: string;
-    name: string;
-    company: string | null;
-  }>;
+export function listVacanciesPendingDetail(
+  vacancyIds?: readonly string[],
+): VacancyDetailCandidate[] {
+  const db = getDb();
+  const conditions = [
+    "source = 'hh'",
+    'status IS NULL',
+    'ai_analyzed = 0',
+    "url IS NOT NULL AND TRIM(url) <> ''",
+    "(vacancy_full_text IS NULL OR TRIM(vacancy_full_text) = '')",
+  ];
+  const columns = 'id, url, name, company';
 
-  return rows.map((row) => ({
-    id: row.id,
-    url: row.url,
-    name: row.name,
-    company: row.company,
-  }));
+  if (vacancyIds === undefined) {
+    const rows = db
+      .prepare(
+        `SELECT ${columns}
+         FROM vacancies
+         WHERE ${conditions.join(' AND ')}
+         ORDER BY id ASC`,
+      )
+      .all() as unknown as Array<{
+      id: string;
+      url: string;
+      name: string;
+      company: string | null;
+    }>;
+
+    return rows.map((row) => ({
+      id: row.id,
+      url: row.url,
+      name: row.name,
+      company: row.company,
+    }));
+  }
+
+  const unique = normalizeIds(vacancyIds);
+
+  if (unique.length === 0) {
+    return [];
+  }
+
+  const result: VacancyDetailCandidate[] = [];
+
+  for (const batch of chunk(unique, MAX_IDS_PER_QUERY)) {
+    const placeholders = batch.map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `SELECT ${columns}
+         FROM vacancies
+         WHERE ${conditions.join(' AND ')}
+           AND id IN (${placeholders})
+         ORDER BY id ASC`,
+      )
+      .all(...batch) as unknown as Array<{
+      id: string;
+      url: string;
+      name: string;
+      company: string | null;
+    }>;
+
+    for (const row of rows) {
+      result.push({
+        id: row.id,
+        url: row.url,
+        name: row.name,
+        company: row.company,
+      });
+    }
+  }
+
+  return result;
 }
 
 /**
@@ -377,32 +463,81 @@ export function updateVacancyFullText(
 /**
  * Вакансии «Не размечено» с собранным полным текстом, ещё не прошедшие
  * детальный ИИ-анализ (`ai_analyzed = 0`).
+ * `vacancyIds` ограничивает выборку конкретными вакансиями; без аргумента
+ * выбираются все подходящие.
  */
-export function listVacanciesPendingAiAnalysis(): VacancyAiAnalysisCandidate[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT id, name, company, vacancy_full_text
-       FROM vacancies
-       WHERE source = 'hh'
-         AND status IS NULL
-         AND ai_analyzed = 0
-         AND vacancy_full_text IS NOT NULL
-         AND TRIM(vacancy_full_text) <> ''
-       ORDER BY id ASC`,
-    )
-    .all() as unknown as Array<{
-    id: string;
-    name: string;
-    company: string | null;
-    vacancy_full_text: string;
-  }>;
+export function listVacanciesPendingAiAnalysis(
+  vacancyIds?: readonly string[],
+): VacancyAiAnalysisCandidate[] {
+  const db = getDb();
+  const conditions = [
+    "source = 'hh'",
+    'status IS NULL',
+    'ai_analyzed = 0',
+    'vacancy_full_text IS NOT NULL',
+    "TRIM(vacancy_full_text) <> ''",
+  ];
+  const columns = 'id, name, company, vacancy_full_text';
 
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    company: row.company,
-    fullText: row.vacancy_full_text,
-  }));
+  if (vacancyIds === undefined) {
+    const rows = db
+      .prepare(
+        `SELECT ${columns}
+         FROM vacancies
+         WHERE ${conditions.join(' AND ')}
+         ORDER BY id ASC`,
+      )
+      .all() as unknown as Array<{
+      id: string;
+      name: string;
+      company: string | null;
+      vacancy_full_text: string;
+    }>;
+
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      company: row.company,
+      fullText: row.vacancy_full_text,
+    }));
+  }
+
+  const unique = normalizeIds(vacancyIds);
+
+  if (unique.length === 0) {
+    return [];
+  }
+
+  const result: VacancyAiAnalysisCandidate[] = [];
+
+  for (const batch of chunk(unique, MAX_IDS_PER_QUERY)) {
+    const placeholders = batch.map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `SELECT ${columns}
+         FROM vacancies
+         WHERE ${conditions.join(' AND ')}
+           AND id IN (${placeholders})
+         ORDER BY id ASC`,
+      )
+      .all(...batch) as unknown as Array<{
+      id: string;
+      name: string;
+      company: string | null;
+      vacancy_full_text: string;
+    }>;
+
+    for (const row of rows) {
+      result.push({
+        id: row.id,
+        name: row.name,
+        company: row.company,
+        fullText: row.vacancy_full_text,
+      });
+    }
+  }
+
+  return result;
 }
 
 /**

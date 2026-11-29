@@ -79,7 +79,7 @@ jobsRouter.post('/jobs/:job_id/cancel', (req, res) => {
   }
 });
 
-/** Удаление задачи; начатую или завершённую задачу удалить нельзя. */
+/** Удаление задачи любого статуса. */
 jobsRouter.delete('/jobs/:job_id', (req, res) => {
   const id = readJobId(req.params.job_id);
 
@@ -93,14 +93,6 @@ jobsRouter.delete('/jobs/:job_id', (req, res) => {
 
     if (result === 'not_found') {
       res.status(404).json({ ok: false, error: 'Задача не найдена' });
-      return;
-    }
-
-    if (result === 'not_deletable') {
-      res.status(409).json({
-        ok: false,
-        error: 'Нельзя удалить начатую или завершённую задачу',
-      });
       return;
     }
 

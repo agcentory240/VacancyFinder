@@ -124,22 +124,22 @@ describe('job repository', () => {
     expect(deleteJob(999_999)).toBe('not_found');
   });
 
-  it('does not delete a running job', () => {
+  it('deletes a running job', () => {
     const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
 
     getDb().prepare("UPDATE jobs SET status = 'running' WHERE id = ?").run(job.id);
 
-    expect(deleteJob(job.id)).toBe('not_deletable');
-    expect(getJobById(job.id)?.status).toBe('running');
+    expect(deleteJob(job.id)).toBe('deleted');
+    expect(getJobById(job.id)).toBeNull();
   });
 
-  it('does not delete a finished job', () => {
+  it('deletes a finished job', () => {
     const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
 
     getDb().prepare("UPDATE jobs SET status = 'succeeded' WHERE id = ?").run(job.id);
 
-    expect(deleteJob(job.id)).toBe('not_deletable');
-    expect(getJobById(job.id)?.status).toBe('succeeded');
+    expect(deleteJob(job.id)).toBe('deleted');
+    expect(getJobById(job.id)).toBeNull();
   });
 
   it('cancels a queued job and records the finish time', () => {

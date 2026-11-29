@@ -8,6 +8,7 @@ const {
   applyVacancyAiAnalysis,
   applyVacancyAiVerdicts,
   deleteHhVacanciesByIds,
+  listPreselectedVacancyIds,
   listUnviewedVacancies,
   listVacancies,
   listVacanciesPendingAiAnalysis,
@@ -478,5 +479,31 @@ describe('detail parsing and AI analysis', () => {
 
   it('does nothing for empty analysis results', () => {
     expect(applyVacancyAiAnalysis([])).toBe(0);
+  });
+
+  it('limits scoped selection to preselected vacancies', () => {
+    upsertHhVacancies([
+      {
+        id: '1401',
+        url: 'https://hh.ru/vacancy/1401',
+        name: 'Preselected',
+        company: null,
+        description: null,
+      },
+      {
+        id: '1402',
+        url: 'https://hh.ru/vacancy/1402',
+        name: 'Not preselected',
+        company: null,
+        description: null,
+      },
+    ]);
+    getDb().prepare("UPDATE vacancies SET ai_filtered = 1 WHERE id = '1401'").run();
+
+    const preselected = listPreselectedVacancyIds(['1401', '1402']);
+
+    expect(preselected).toEqual(['1401']);
+    expect(listVacanciesPendingDetail(preselected).map((item) => item.id)).toEqual(['1401']);
+    expect(listVacanciesPendingDetail([])).toEqual([]);
   });
 });

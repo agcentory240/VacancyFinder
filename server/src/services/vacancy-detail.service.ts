@@ -93,10 +93,12 @@ export interface VacancyDetailParseResult {
  */
 export async function parseVacanciesDetails(params: {
   resumeId: number;
+  /** Ограничить выборку вакансиями, прошедшими предварительный отбор. */
+  vacancyIds?: readonly string[];
   /** Колбэк прогресса: сколько вакансий обработано из всего найденного. */
   onProgress?: (processed: number, total: number) => void;
 }): Promise<VacancyDetailParseResult> {
-  const candidates = listVacanciesPendingDetail();
+  const candidates = listVacanciesPendingDetail(params.vacancyIds);
 
   if (candidates.length === 0) {
     return { parsed: 0, skipped: 0, errors: 0 };

@@ -264,6 +264,8 @@ export interface VacancyAiAnalysisOutcome {
  */
 export async function analyzeVacanciesForResume(params: {
   resumeId: number;
+  /** Ограничить выборку вакансиями, прошедшими предварительный отбор. */
+  vacancyIds?: readonly string[];
   /** Колбэк прогресса: сколько вакансий проанализировано из всего найденного. */
   onProgress?: (processed: number, total: number) => void;
 }): Promise<VacancyAiAnalysisOutcome> {
@@ -273,7 +275,7 @@ export async function analyzeVacanciesForResume(params: {
     return { analyzed: 0, batches: 0, skippedReason: 'Резюме не найдено' };
   }
 
-  const candidates = listVacanciesPendingAiAnalysis();
+  const candidates = listVacanciesPendingAiAnalysis(params.vacancyIds);
 
   if (candidates.length === 0) {
     return { analyzed: 0, batches: 0, skippedReason: 'Нет вакансий с полным описанием' };
