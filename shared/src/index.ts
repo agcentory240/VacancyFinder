@@ -474,3 +474,9 @@ export interface VacancySearchStartResult {
   jobId: number;
   status: JobStatus;
 }
+
+/** Ответ `POST /jobs/:job_id/cancel` — задача отменена; `job` — новое состояние. */
+export interface JobCancelResult {
+  ok: true;
+  job: Job;
+}

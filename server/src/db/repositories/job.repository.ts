@@ -208,9 +208,12 @@ export function updateJobProgress(id: number, input: UpdateJobProgressInput): Jo
 }
 
 /** Результат удаления задачи. */
-export type DeleteJobResult = 'deleted' | 'not_found' | 'running';
+export type DeleteJobResult = 'deleted' | 'not_found' | 'not_deletable';
 
-/** Удаляет задачу. Выполняющуюся задачу (`running`) удалять нельзя. */
+/** Статусы, в которых задачу можно удалить: она ещё не начиналась. */
+const DELETABLE_STATUSES: readonly JobStatus[] = ['queued', 'cancelled'];
+
+/** Удаляет задачу. Начатые (`running`) и завершённые задачи удалять нельзя. */
 export function deleteJob(id: number): DeleteJobResult {
   const job = getJobById(id);
 
@@ -218,11 +221,42 @@ export function deleteJob(id: number): DeleteJobResult {
     return 'not_found';
   }
 
-  if (job.status === 'running') {
-    return 'running';
+  if (!DELETABLE_STATUSES.includes(job.status)) {
+    return 'not_deletable';
   }
 
   getDb().prepare('DELETE FROM jobs WHERE id = ?').run(id);
 
   return 'deleted';
+}
+
+/** Результат отмены задачи. */
+export type CancelJobResult = 'cancelled' | 'not_found' | 'not_cancellable';
+
+/**
+ * Отменяет задачу, которая ещё не начиналась (`queued`).
+ * Начатую или завершённую задачу отменить нельзя — вернётся `not_cancellable`.
+ */
+export function cancelJob(id: number): CancelJobResult {
+  const job = getJobById(id);
+
+  if (!job) {
+    return 'not_found';
+  }
+
+  if (job.status !== 'queued') {
+    return 'not_cancellable';
+  }
+
+  getDb()
+    .prepare(
+      `UPDATE jobs
+       SET status = 'cancelled',
+           finished_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+           error_message = 'Отменено пользователем'
+       WHERE id = ? AND status = 'queued'`,
+    )
+    .run(id);
+
+  return 'cancelled';
 }

@@ -563,8 +563,11 @@ PK — составной `(search_profile_id, vacancy_id)`.
 | `started_at` | TEXT | NULL | |
 | `finished_at` | TEXT | NULL | |
 
-Инварианты: не более одной задачи в статусе `queued`/`running` одновременно; выполняющаяся
-задача (`running`) через API не удаляется — `409`.
+Инварианты: не более одной задачи в статусе `queued`/`running` одновременно.
+Удалять через API можно только незапущенные задачи (`queued`/`cancelled`); начатые
+(`running`) и завершённые (`succeeded`/`partial`/`failed`) → `409`. Отменить можно только
+задачу в статусе `queued`: она получает `cancelled`, `finished_at` и
+`error_message = 'Отменено пользователем'`; для остальных статусов — `409`.
 
 API:
 
@@ -572,10 +575,12 @@ API:
 | --- | --- | --- |
 | GET | `/jobs` | Список задач, сортировка `id DESC` |
 | GET | `/jobs/:job_id` | Статус, прогресс, ошибка задачи |
-| DELETE | `/jobs/:job_id` | Удаление задачи, ответ `{ ok: true, removed }`; `running` → `409` |
+| POST | `/jobs/:job_id/cancel` | Отмена незапущенной задачи (`queued`), ответ `{ ok: true, job }`; иначе `409` |
+| DELETE | `/jobs/:job_id` | Удаление незапущенной задачи, ответ `{ ok: true, removed }`; начатая/завершённая → `409` |
 
 Элемент ответа: `{ id, type, status, resumeId, searchPeriod, progress, currentPhrase, totalPages, processedPages, stats, errorMessage, createdAt, startedAt, finishedAt }`.
-Ошибки: `400` — неверное тело запроса; `404` — задача не найдена; `409` — задача выполняется.
+Ошибки: `400` — неверное тело запроса; `404` — задача не найдена; `409` — задачу нельзя
+удалить (уже начата или завершена) или отменить (статус не `queued`).
 
 ### 2.9 `settings` — настройки приложения
 

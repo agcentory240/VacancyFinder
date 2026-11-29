@@ -4,7 +4,7 @@ process.env.DB_PATH = ':memory:';
 
 const { migrate } = await import('../migrate.js');
 const { closeDb, getDb } = await import('../client.js');
-const { createJob, deleteJob, getJobById, hasActiveJob, listJobs, updateJobProgress } =
+const { cancelJob, createJob, deleteJob, getJobById, hasActiveJob, listJobs, updateJobProgress } =
   await import('./job.repository.js');
 const { createResume } = await import('./resume.repository.js');
 
@@ -99,6 +99,14 @@ describe('job repository', () => {
     expect(getJobById(job.id)).toBeNull();
   });
 
+  it('deletes a cancelled job', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    expect(cancelJob(job.id)).toBe('cancelled');
+    expect(deleteJob(job.id)).toBe('deleted');
+    expect(getJobById(job.id)).toBeNull();
+  });
+
   it('returns not_found when deleting a missing job', () => {
     expect(deleteJob(999_999)).toBe('not_found');
   });
@@ -108,7 +116,43 @@ describe('job repository', () => {
 
     getDb().prepare("UPDATE jobs SET status = 'running' WHERE id = ?").run(job.id);
 
-    expect(deleteJob(job.id)).toBe('running');
+    expect(deleteJob(job.id)).toBe('not_deletable');
     expect(getJobById(job.id)?.status).toBe('running');
+  });
+
+  it('does not delete a finished job', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    getDb().prepare("UPDATE jobs SET status = 'succeeded' WHERE id = ?").run(job.id);
+
+    expect(deleteJob(job.id)).toBe('not_deletable');
+    expect(getJobById(job.id)?.status).toBe('succeeded');
+  });
+
+  it('cancels a queued job and records the finish time', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    expect(cancelJob(job.id)).toBe('cancelled');
+
+    const cancelled = getJobById(job.id);
+
+    expect(cancelled).toMatchObject({
+      status: 'cancelled',
+      errorMessage: 'Отменено пользователем',
+    });
+    expect(cancelled?.finishedAt).toMatch(/Z$/);
+  });
+
+  it('does not cancel a running job', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    getDb().prepare("UPDATE jobs SET status = 'running' WHERE id = ?").run(job.id);
+
+    expect(cancelJob(job.id)).toBe('not_cancellable');
+    expect(getJobById(job.id)?.status).toBe('running');
+  });
+
+  it('returns not_found when cancelling a missing job', () => {
+    expect(cancelJob(999_999)).toBe('not_found');
   });
 });

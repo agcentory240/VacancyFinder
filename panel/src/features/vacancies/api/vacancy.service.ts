@@ -1,5 +1,10 @@
 // Сервис вакансий: сетевые вызовы без состояния.
-import type { Job, VacancySearchPeriod, VacancySearchStartResult } from '@shared';
+import type {
+  Job,
+  JobCancelResult,
+  VacancySearchPeriod,
+  VacancySearchStartResult,
+} from '@shared';
 
 import { API_URL } from '@/lib/config';
 
@@ -46,5 +51,38 @@ export const vacancyService = {
     }
 
     return (await response.json()) as Job;
+  },
+
+  /** Список задач очереди, новые сверху. */
+  async listJobs(): Promise<Job[]> {
+    const response = await fetch(`${API_URL}/jobs`);
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    return (await response.json()) as Job[];
+  },
+
+  /** Отменяет задачу, которая ещё не началась. */
+  async cancelJob(jobId: number): Promise<Job> {
+    const response = await fetch(`${API_URL}/jobs/${jobId}/cancel`, { method: 'POST' });
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    const body = (await response.json()) as JobCancelResult;
+
+    return body.job;
+  },
+
+  /** Удаляет задачу, которая ещё не началась. */
+  async deleteJob(jobId: number): Promise<void> {
+    const response = await fetch(`${API_URL}/jobs/${jobId}`, { method: 'DELETE' });
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
   },
 };
