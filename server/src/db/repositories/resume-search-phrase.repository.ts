@@ -41,6 +41,41 @@ export function listResumeSearchPhrases(resumeId: number): ResumeSearchPhrase[] 
 }
 
 /**
+ * Пакетно читает фразы нескольких резюме одним запросом (без N+1).
+ * Возвращает карту `resume_id → фразы в порядке добавления`; резюме без фраз в карту не попадают.
+ */
+export function listPhrasesByResumeIds(resumeIds: number[]): Map<number, string[]> {
+  const uniqueIds = [...new Set(resumeIds)];
+
+  if (uniqueIds.length === 0) {
+    return new Map();
+  }
+
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const rows = getDb()
+    .prepare(
+      `SELECT resume_id, phrase FROM resume_search_phrases
+       WHERE resume_id IN (${placeholders}) ORDER BY resume_id ASC, id ASC`,
+    )
+    .all(...uniqueIds) as unknown as Array<{ resume_id: number; phrase: string }>;
+
+  const result = new Map<number, string[]>();
+
+  for (const row of rows) {
+    const id = Number(row.resume_id);
+    const list = result.get(id);
+
+    if (list) {
+      list.push(row.phrase);
+    } else {
+      result.set(id, [row.phrase]);
+    }
+  }
+
+  return result;
+}
+
+/**
  * Добавляет поисковую фразу к резюме. Повторное добавление той же фразы
  * (уникальность `resume_id + phrase`) не создаёт дубликат и возвращает
  * существующую запись.

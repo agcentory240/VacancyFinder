@@ -1,5 +1,6 @@
 // Чтение и запись резюме. SQL только здесь, в роутах — вызов функций репозитория.
 import { getDb } from '../client.js';
+import { listPhrasesByResumeIds } from './resume-search-phrase.repository.js';
 
 /** Полная карточка резюме (используется и в списке, и в детальном ответе). */
 export interface ResumeListItem {
@@ -21,6 +22,8 @@ export interface ResumeListItem {
   archive: boolean;
   /** Готовый поисковый URL hh.ru; null — не настроен. */
   hhSearchQuery: string | null;
+  /** Поисковые фразы резюме в порядке добавления; пустой массив — поиск не настроен. */
+  searchPhrases: string[];
 }
 
 interface ResumeRow {
@@ -64,7 +67,7 @@ const RESUME_COLUMNS = [
   'hh_search_query',
 ].join(', ');
 
-function toListItem(row: ResumeRow): ResumeListItem {
+function toListItem(row: ResumeRow, searchPhrases: string[]): ResumeListItem {
   return {
     id: Number(row.id),
     name: row.name,
@@ -83,6 +86,7 @@ function toListItem(row: ResumeRow): ResumeListItem {
     contactMax: row.contact_max,
     archive: Number(row.archive) === 1,
     hhSearchQuery: row.hh_search_query,
+    searchPhrases,
   };
 }
 
@@ -97,8 +101,9 @@ export function listResumes(options: ListResumesOptions = {}): ResumeListItem[] 
     : `SELECT ${RESUME_COLUMNS} FROM resume WHERE archive = 0 ORDER BY id DESC`;
 
   const rows = getDb().prepare(sql).all() as unknown as ResumeRow[];
+  const phrasesByResume = listPhrasesByResumeIds(rows.map((row) => Number(row.id)));
 
-  return rows.map(toListItem);
+  return rows.map((row) => toListItem(row, phrasesByResume.get(Number(row.id)) ?? []));
 }
 
 /** Возвращает резюме по ID или null, если записи нет. */
@@ -107,7 +112,11 @@ export function getResumeById(id: number): ResumeListItem | null {
     .prepare(`SELECT ${RESUME_COLUMNS} FROM resume WHERE id = ?`)
     .get(id) as unknown as ResumeRow | undefined;
 
-  return row ? toListItem(row) : null;
+  if (!row) {
+    return null;
+  }
+
+  return toListItem(row, listPhrasesByResumeIds([id]).get(id) ?? []);
 }
 
 export interface CreateResumeInput {
@@ -158,11 +167,13 @@ export function createResume(input: CreateResumeInput): ResumeListItem {
     );
 
   const id = Number(result.lastInsertRowid);
-  const row = getDb()
-    .prepare(`SELECT ${RESUME_COLUMNS} FROM resume WHERE id = ?`)
-    .get(id) as unknown as ResumeRow;
+  const created = getResumeById(id);
 
-  return toListItem(row);
+  if (!created) {
+    throw new Error('Не удалось прочитать созданное резюме');
+  }
+
+  return created;
 }
 
 /** Разрешённые к частичному обновлению поля и их колонки в БД. */

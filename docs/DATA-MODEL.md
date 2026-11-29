@@ -109,9 +109,14 @@ erDiagram
   "contactPhone": "+7 900 000-00-01",
   "contactMax": "ivan_max",
   "archive": false,
-  "hhSearchQuery": "https://hh.ru/search/vacancy?text=backend&area=1"
+  "hhSearchQuery": "https://hh.ru/search/vacancy?text=backend&area=1",
+  "searchPhrases": ["backend разработчик", "node.js"]
 }
 ```
+
+`searchPhrases` — поисковые фразы из `resume_search_phrases` в порядке добавления,
+подтягиваются в карточку одним батч-запросом на список. Пустой массив означает,
+что поиск для резюме не настроен.
 
 `GET /resume` → массив таких карточек, сортировка по `id DESC`.
 Параметр `with_archive=true` (или `1`) возвращает и активные, и архивные записи;

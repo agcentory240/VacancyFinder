@@ -6,6 +6,7 @@ const { migrate } = await import('../migrate.js');
 const { closeDb } = await import('../client.js');
 const { createResume, duplicateResume, getResumeById, listResumes, setResumeArchive, updateResume } =
   await import('./resume.repository.js');
+const { addResumeSearchPhrase } = await import('./resume-search-phrase.repository.js');
 
 /** Обязательные текстовые поля резюме. */
 const requiredText = {
@@ -176,6 +177,28 @@ describe('resume repository', () => {
     const restored = setResumeArchive(created.id, false);
     expect(restored?.archive).toBe(false);
     expect(getResumeById(created.id)?.archive).toBe(false);
+  });
+
+  it('returns search phrases in the list and detail card', () => {
+    const created = createResume({
+      name: 'With phrases',
+      lastName: 'Фролов',
+      firstName: 'Фёдор',
+      ...requiredText,
+    });
+
+    expect(created.searchPhrases).toEqual([]);
+
+    addResumeSearchPhrase(created.id, { phrase: 'backend разработчик' });
+    addResumeSearchPhrase(created.id, { phrase: 'node.js' });
+
+    const found = listResumes({ withArchive: true }).find((item) => item.id === created.id);
+
+    expect(found?.searchPhrases).toEqual(['backend разработчик', 'node.js']);
+    expect(getResumeById(created.id)?.searchPhrases).toEqual([
+      'backend разработчик',
+      'node.js',
+    ]);
   });
 
   it('copies position, specializations and about when duplicating', () => {

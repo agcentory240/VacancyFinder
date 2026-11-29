@@ -66,6 +66,8 @@ export function ResumeItem({ item }: ResumeItemProps) {
     item.contactMax ? `MAX: ${item.contactMax}` : null,
   ].filter(Boolean);
 
+  const searchPhrases = item.searchPhrases ?? [];
+
   async function handleCopy() {
     try {
       const copy = await dispatch(duplicateResume(item.id)).unwrap();
@@ -137,6 +139,20 @@ export function ResumeItem({ item }: ResumeItemProps) {
         {contacts.length > 0 ? (
           <p className="text-xs text-muted-foreground">{contacts.join(' · ')}</p>
         ) : null}
+        {searchPhrases.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            {searchPhrases.map((phrase) => (
+              <span
+                key={phrase}
+                className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700"
+              >
+                {phrase}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="pt-1 text-xs font-medium text-destructive">Поиск не настроен</p>
+        )}
         <p className="text-xs text-muted-foreground">ID: {item.id}</p>
       </div>
 

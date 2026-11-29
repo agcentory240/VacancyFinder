@@ -26,6 +26,8 @@ export interface ResumeListItem {
   archive: boolean;
   /** Готовый поисковый URL hh.ru; null — не настроен. */
   hhSearchQuery: string | null;
+  /** Поисковые фразы резюме в порядке добавления; пустой массив — поиск не настроен. */
+  searchPhrases: string[];
 }
 
 /** Параметры запроса `GET /resume`. */
