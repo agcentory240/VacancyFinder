@@ -1,4 +1,4 @@
-import { Briefcase, LayoutDashboard, List, Plus } from 'lucide-react';
+import { Briefcase, LayoutDashboard, List, Plus, Search, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
@@ -14,6 +14,7 @@ export function TopMenu() {
   const { pathname } = useLocation();
   const isDashboardActive = pathname.startsWith('/dashboard');
   const isResumesActive = pathname.startsWith('/resume');
+  const isVacanciesActive = pathname.startsWith('/vacancies');
 
   return (
     <header className="border-b bg-card">
@@ -57,6 +58,26 @@ export function TopMenu() {
                 <Link to="/resume/new">
                   <Plus />
                   Добавить новое резюме
+                </Link>
+              </MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+
+          <MenubarMenu>
+            <MenubarTrigger
+              className={cn(
+                'gap-2 px-3 py-1.5',
+                isVacanciesActive && 'bg-accent text-accent-foreground',
+              )}
+            >
+              <Users className="size-4" />
+              Вакансии
+            </MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem asChild>
+                <Link to="/vacancies/find">
+                  <Search />
+                  Искать вакансии
                 </Link>
               </MenubarItem>
             </MenubarContent>
