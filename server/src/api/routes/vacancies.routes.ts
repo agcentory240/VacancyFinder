@@ -1,5 +1,7 @@
-// Роуты работы с вакансиями: запуск поиска по резюме.
+// Роуты работы с вакансиями: постановка поиска вакансий в очередь.
 import { Router } from 'express';
+
+import { createJob, hasActiveJob } from '../../db/repositories/job.repository.js';
 import { getResumeById } from '../../db/repositories/resume.repository.js';
 
 export const vacanciesRouter = Router();
@@ -20,8 +22,8 @@ function isSearchPeriod(value: unknown): value is SearchPeriod {
 }
 
 /**
- * POST /vacancies/search — заглушка запуска поиска вакансий.
- * Принимает ID резюме и период поиска, возвращает 202 без реального запуска.
+ * POST /vacancies/search — ставит поиск вакансий в очередь и возвращает `jobId`.
+ * Сама работа выполняется обработчиком задач; панель опрашивает `GET /jobs/:id`.
  */
 vacanciesRouter.post('/vacancies/search', (req, res) => {
   const body = asBody(req.body);
@@ -46,12 +48,19 @@ vacanciesRouter.post('/vacancies/search', (req, res) => {
       return;
     }
 
-    // Заглушка: реальный запуск сбора вакансий будет добавлен позже.
-    res.status(202).json({
-      ok: true,
-      resume_id: resumeId,
-      search_period: body.search_period,
+    // Не более одной активной задачи парсинга одновременно.
+    if (hasActiveJob()) {
+      res.status(409).json({ ok: false, error: 'Дождитесь завершения текущей задачи' });
+      return;
+    }
+
+    const job = createJob({
+      type: 'vacancy_search',
+      resumeId,
+      searchPeriod: body.search_period,
     });
+
+    res.status(202).json({ ok: true, jobId: job.id, status: job.status });
   } catch (error) {
     res.status(500).json({
       ok: false,

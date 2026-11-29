@@ -24,11 +24,11 @@
 
 - `strict: true` обязателен во всех воркспейсах; `noUncheckedIndexedAccess: true`.
 - `any` запрещён. В местах стыка с внешними библиотеками использовать `unknown`
-  + сужение через zod.
+  + сужение типами и ручными проверками.
 - Импорт типов — `import type { ... } from '...'`.
 - Публичные функции сервисов и репозиториев имеют явный тип возврата.
 - Никаких `enum` — используются union-типы и `as const`-объекты.
-- Все внешние данные (HTTP-вход, ответ hh.ru, env) валидируются zod на границе слоя.
+- Все внешние данные (HTTP-вход, ответ hh.ru, env) проверяются вручную на границе слоя.
 - `import`-алиасы: `@shared/*` → `shared/src/*`, `@/*` → корень воркспейса.
 
 ---
@@ -56,13 +56,12 @@
 
 ```text
 server/src/
-├── api/            # routes, middlewares, error-handler
+├── api/            # routes, middlewares
 ├── services/       # бизнес-логика
 ├── db/
-│   ├── client.ts
-│   ├── schema.ts   # Drizzle-схема
+│   ├── client.ts   # node:sqlite, PRAGMA
 │   ├── repositories/
-│   └── migrations/ # генерируются drizzle-kit
+│   └── migrations/ # SQL-файлы, пишутся вручную
 ├── parser/
 │   ├── hh-api.client.ts
 │   ├── hh-playwright.adapter.ts
@@ -70,7 +69,6 @@ server/src/
 │   └── selectors/  # только здесь живут CSS-селекторы
 ├── jobs/
 ├── config.ts
-├── logger.ts
 └── server.ts
 ```
 

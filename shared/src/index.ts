@@ -425,9 +425,46 @@ export interface VacancySearchStartInput {
   search_period: VacancySearchPeriod;
 }
 
-/** Ответ `POST /vacancies/search` — поиск принят в обработку (заглушка). */
+/** Тип длительной задачи очереди. */
+export type JobType = 'vacancy_search';
+
+/** Статус длительной задачи. */
+export type JobStatus = 'queued' | 'running' | 'succeeded' | 'partial' | 'failed' | 'cancelled';
+
+/** Счётчики выполнения задачи; наполняются обработчиком по мере работы. */
+export interface JobStats {
+  requests?: number;
+  pages?: number;
+  inserted?: number;
+  updated?: number;
+  skipped?: number;
+  errors?: number;
+}
+
+/** Задача очереди — элемент ответа `GET /jobs`, `GET /jobs/:id`. */
+export interface Job {
+  id: number;
+  type: JobType;
+  status: JobStatus;
+  /** ID резюме, по которому выполняется поиск; null — задача не привязана к резюме. */
+  resumeId: number | null;
+  /** Период поиска в днях (0 — за всё время); null — не задан. */
+  searchPeriod: VacancySearchPeriod | null;
+  /** Прогресс в процентах, 0..100. */
+  progress: number;
+  /** Счётчики выполнения; null — ещё не заполнены. */
+  stats: JobStats | null;
+  /** Причина ошибки или отмены; null — нет. */
+  errorMessage: string | null;
+  /** ISO-8601 UTC. */
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/** Ответ `POST /vacancies/search` — задача поставлена в очередь. */
 export interface VacancySearchStartResult {
   ok: true;
-  resume_id: number;
-  search_period: VacancySearchPeriod;
+  jobId: number;
+  status: JobStatus;
 }

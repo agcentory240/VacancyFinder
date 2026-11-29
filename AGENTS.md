@@ -19,7 +19,8 @@
 5. **Не ломай чужие данные.** Миграции уже применённые — не редактируются, только новые.
 6. **Ничего не коммитим из списка запрещённого** (см. [раздел 8](#8-чего-делать-нельзя)).
 7. **Длительные операции — асинхронно.** Парсинг, матчинг и любые сетевые обходы выполняются
-   через очередь задач и `parse_runs`, а не внутри HTTP-обработчика.
+   через очередь задач (таблица `jobs`) и последующий опрос статуса из панели, а не внутри
+   HTTP-обработчика.
 8. **Уважай hh.ru.** Обход CAPTCHA, подбор прокси для обхода блокировок, ускорение запросов
    сверх лимитов — запрещены. Подробности: [`docs/HH-PARSING.md`](docs/HH-PARSING.md).
 9. **Проверяй результат инструментами, а не словами.** `typecheck` → `lint` → тесты.
@@ -52,15 +53,16 @@
 | Слой | Технологии | Каталог |
 | --- | --- | --- |
 | Панель управления | React 18+, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS + Radix | `panel/` |
-| API-сервер | Node.js 20+, TypeScript, Fastify, zod-валидация, pino | `server/` |
+| API-сервер | Node.js 22+, TypeScript, Express 4, ручная валидация тела запроса | `server/` |
 | Парсер | Playwright (Chromium) + официальное API hh.ru | `server/src/parser/` |
-| Планировщик | Внутрипроцессная очередь задач + cron-расписание | `server/src/jobs/` |
-| Хранилище | SQLite (WAL), Drizzle ORM + `better-sqlite3`, миграции через `drizzle-kit` | `server/src/db/`, файлы в `data/` |
-| Общий контракт | TypeScript-типы + zod-схемы | `shared/` |
+| Планировщик | Внутрипроцессная очередь задач + cron-расписание, статусы в таблице `jobs` | `server/src/jobs/` |
+| Хранилище | SQLite (WAL), `node:sqlite` (`DatabaseSync`), SQL-миграции пишутся вручную | `server/src/db/`, файлы в `data/` |
+| Общий контракт | TypeScript-типы | `shared/` |
 | Тесты | Vitest (юнит/интеграционные), Playwright Test (e2e панели — опционально) | рядом с кодом |
 
 Стек монорепозитория: npm workspaces. Решения и их обоснование —
-[`docs/ADR/0001-stack-and-monorepo.md`](docs/ADR/0001-stack-and-monorepo.md).
+[`docs/ADR/0001-stack-and-monorepo.md`](docs/ADR/0001-stack-and-monorepo.md); актуальный
+стек сервера и хранилища — [`docs/ADR/0002-express-node-sqlite.md`](docs/ADR/0002-express-node-sqlite.md).
 Любая замена технологии оформляется новым ADR.
 
 ---
@@ -82,7 +84,7 @@ VacancyFinder/
 │   └── ADR/                   # архитектурные решения
 ├── panel/                     # React-панель (см. panel/AGENTS.md)
 ├── server/                    # Node.js API + парсер (см. server/AGENTS.md)
-├── shared/                    # общие типы и zod-схемы контракта
+├── shared/                    # общие типы контракта
 └── data/                      # SQLite-файлы, артефакты парсинга (в .gitignore)
 ```
 
@@ -108,8 +110,7 @@ npm run dev                 # запуск API + панели одновреме
 | `npm run typecheck` | Проверка типов во всех воркспейсах |
 | `npm run lint` | ESLint по всем воркспейсам |
 | `npm test` | Vitest во всех воркспейсах |
-| `npm run db:migrate` | Применение миграций к SQLite |
-| `npm run db:generate` | Генерация новой миграции из схемы Drizzle |
+| `npm run db:migrate` | Применение SQL-миграций к SQLite |
 | `npm run parse:once` | Однократный запуск цикла сбора вакансий |
 
 Скрипты конкретного воркспейса — в [`panel/AGENTS.md`](panel/AGENTS.md) и

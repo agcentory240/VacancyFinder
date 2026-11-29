@@ -18,7 +18,7 @@
 - [ ] `.gitignore`: `node_modules`, `dist`, `.env`, `*.db`, `data/`, `*.log`,
       `storageState.json`, `playwright/.auth/`.
 - [ ] `shared/` с пустым экспортом и настройкой сборки типов.
-- [ ] Скрипты `dev`, `build`, `typecheck`, `lint`, `test`, `db:migrate`, `db:generate`.
+- [ ] Скрипты `dev`, `build`, `typecheck`, `lint`, `test`, `db:migrate`.
 - [ ] `server/.env.example` синхронизирован с [`ARCHITECTURE.md`](ARCHITECTURE.md) (раздел 6).
 
 **Готово, если:** `npm install && npm run typecheck && npm run lint` проходят на пустом каркасе.
@@ -29,13 +29,13 @@
 
 **Цель:** работающий API с БД, без парсинга и матчинга.
 
-- [ ] `server/src/config.ts` — zod-валидация env, падение на старте при ошибке.
-- [ ] `logger.ts` на pino с редакцией персональных данных.
-- [ ] SQLite-клиент с PRAGMA из [`DATA-MODEL.md`](DATA-MODEL.md) (раздел 1).
-- [ ] Drizzle-схема всех таблиц + первая миграция.
-- [ ] Репозитории: `resumes`, `search-profiles`, `vacancies`, `matches`, `parse-runs`, `settings`.
+- [ ] `server/src/config.ts` — чтение и проверка env, падение на старте при ошибке.
+- [ ] Структурированный вывод логов без персональных данных.
+- [ ] SQLite-клиент `node:sqlite` с PRAGMA из [`DATA-MODEL.md`](DATA-MODEL.md) (раздел 1).
+- [ ] SQL-миграции всех таблиц (пишутся вручную в `server/src/db/migrations/`).
+- [ ] Репозитории: `resumes`, `search-profiles`, `vacancies`, `matches`, `jobs`, `settings`.
 - [ ] Роуты из [`ARCHITECTURE.md`](ARCHITECTURE.md) (раздел 5) для чтения/записи сущностей.
-- [ ] Единый обработчик ошибок с форматом `error.code/message/details`.
+- [ ] Единый формат ошибок `{ ok: false, error }`.
 - [ ] `GET /api/health` с проверкой доступности БД.
 - [ ] Интеграционные тесты роутов на временной БД.
 
@@ -49,12 +49,12 @@
 **Цель:** сбор вакансий по профилю с дедупликацией и журналом прогона.
 
 - [ ] `hh-api.client.ts`: паузы, User-Agent, таймауты, ретраи, обработка 429/403.
-- [ ] zod-схемы ответов `/vacancies` и `/vacancies/{id}`.
+- [ ] Проверки ответов `/vacancies` и `/vacancies/{id}` на границе парсера.
 - [ ] Нормализатор в строку таблицы `vacancies` + фикстуры в `__fixtures__/`.
 - [ ] Сервис `upsertVacancies` с ключом `(source, external_id)`.
 - [ ] Очередь задач: `parse` и `match`, ограничение «один активный прогон».
-- [ ] `parse_runs`: статусы, статистика, watchdog по времени.
-- [ ] Ручной запуск `npm run parse:once` и `POST /api/parse/runs`.
+- [ ] `jobs`: статусы, прогресс, статистика, watchdog по времени.
+- [ ] Ручной запуск `npm run parse:once` и `POST /api/vacancies/search`.
 - [ ] Каталог артефактов `data/artifacts/<runId>/`.
 
 **Готово, если:** два прогона подряд дают ноль новых записей при неизменной выдаче,

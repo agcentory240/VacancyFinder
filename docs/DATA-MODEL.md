@@ -1,8 +1,8 @@
 # Модель данных (SQLite)
 
-Источник истины для схемы — `server/src/db/schema.ts` (Drizzle). Этот документ описывает
-назначение таблиц, инварианты и правила изменения схемы. При расхождении кода и документа
-документ правится в том же изменении.
+Источник истины для схемы — SQL-миграции в `server/src/db/migrations/` (пишутся вручную).
+Этот документ описывает назначение таблиц, инварианты и правила изменения схемы. При
+расхождении кода и документа документ правится в том же изменении.
 
 ---
 
@@ -15,7 +15,7 @@
 3. **Время — ISO-8601 UTC** в `TEXT` (`2026-01-31T09:15:00Z`). Всегда `Z`, без локальных зон.
 4. **Деньги — целые числа** в минимальных единицах валюты (рубли без копеек для hh.ru),
    валюта в отдельной колонке (`currency`, ISO-4217).
-5. **Структурированные поля** (навыки, списки регионов) — `TEXT` с JSON + zod-валидация
+5. **Структурированные поля** (навыки, списки регионов) — `TEXT` с JSON и проверкой
    при чтении. Не использовать SQLite JSON-операторы в критичных запросах без индексов.
 6. **Мягкое удаление** только там, где нужна история (`resumes.is_active`).
    Вакансии не удаляются, а помечаются `is_archived`.
@@ -37,12 +37,12 @@ erDiagram
     resume ||--o{ resume_stop_words : "стоп-слова"
     resumes ||--|| resume_profiles : "профиль"
     resumes ||--o{ matches : ""
-    search_profiles ||--o{ parse_runs : "запускает"
+    search_profiles ||--o{ jobs : "запускает"
     search_profiles ||--o{ search_profile_vacancies : ""
     vacancies ||--o{ search_profile_vacancies : ""
     vacancies ||--o{ matches : ""
     matches ||--o{ match_decisions : ""
-    parse_runs ||--o{ search_profile_vacancies : "первым увидел"
+    jobs ||--o{ search_profile_vacancies : "первым увидел"
 ```
 
 ### 2.1 `resumes` — резюме пользователя
@@ -505,8 +505,8 @@ API:
 | --- | --- | --- |
 | `search_profile_id` | INTEGER | FK → `search_profiles.id` |
 | `vacancy_id` | INTEGER | FK → `vacancies.id` |
-| `first_seen_run_id` | INTEGER | FK → `parse_runs.id` |
-| `last_seen_run_id` | INTEGER | FK → `parse_runs.id` |
+| `first_seen_run_id` | INTEGER | FK → `jobs.id` |
+| `last_seen_run_id` | INTEGER | FK → `jobs.id` |
 | `first_seen_at` | TEXT | |
 
 PK — составной `(search_profile_id, vacancy_id)`.
@@ -538,19 +538,39 @@ PK — составной `(search_profile_id, vacancy_id)`.
 
 Журнал только дополняется — записи не изменяются.
 
-### 2.8 `parse_runs` — прогоны сбора
+### 2.8 `jobs` — очередь задач (реализовано)
 
-| Колонка | Тип | Описание |
+Миграция `server/src/db/migrations/0015_create_jobs.sql`. Задача описывает длительную
+операцию (сейчас — поиск вакансий по резюме). API ставит задачу в очередь и возвращает
+`jobId`; панель опрашивает статус (`polling`), а не держит HTTP-запрос.
+
+| Колонка | Тип | Ограничения | Описание |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PK AUTOINCREMENT | |
+| `type` | TEXT | NOT NULL, CHECK IN (`vacancy_search`) | Тип задачи |
+| `status` | TEXT | NOT NULL DEFAULT `queued`, CHECK IN (`queued`, `running`, `succeeded`, `partial`, `failed`, `cancelled`) | Статус задачи |
+| `resume_id` | INTEGER | NULL, FK → `resume.id` ON DELETE CASCADE | Резюме, по которому идёт поиск |
+| `search_period` | INTEGER | NULL, CHECK IN (7, 3, 1, 0) | Период поиска (дни; 0 — всё время) |
+| `progress` | INTEGER | NOT NULL DEFAULT 0, CHECK 0..100 | Прогресс в процентах |
+| `stats` | TEXT (JSON) | NULL | `{ requests, pages, inserted, updated, skipped, errors }` |
+| `error_message` | TEXT | NULL | Причина ошибки/отмены |
+| `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
+| `started_at` | TEXT | NULL | |
+| `finished_at` | TEXT | NULL | |
+
+Инварианты: не более одной задачи в статусе `queued`/`running` одновременно; выполняющаяся
+задача (`running`) через API не удаляется — `409`.
+
+API:
+
+| Метод | Путь | Назначение |
 | --- | --- | --- |
-| `id` | INTEGER PK | |
-| `search_profile_id` | INTEGER NULL | FK → `search_profiles.id` (NULL — полный прогон) |
-| `status` | TEXT NOT NULL | `queued` / `running` / `succeeded` / `partial` / `failed` / `cancelled` |
-| `trigger` | TEXT NOT NULL | `manual` / `cron` / `cli` |
-| `started_at` | TEXT | |
-| `finished_at` | TEXT | |
-| `stats` | TEXT (JSON) | `{ requests, pages, inserted, updated, skipped, errors }` |
-| `error_message` | TEXT | |
-| `artifact_path` | TEXT | Путь в `data/artifacts/<runId>` |
+| GET | `/jobs` | Список задач, сортировка `id DESC` |
+| GET | `/jobs/:job_id` | Статус, прогресс, ошибка задачи |
+| DELETE | `/jobs/:job_id` | Удаление задачи, ответ `{ ok: true, removed }`; `running` → `409` |
+
+Элемент ответа: `{ id, type, status, resumeId, searchPeriod, progress, stats, errorMessage, createdAt, startedAt, finishedAt }`.
+Ошибки: `400` — неверное тело запроса; `404` — задача не найдена; `409` — задача выполняется.
 
 ### 2.9 `settings` — настройки приложения
 
@@ -574,7 +594,9 @@ CREATE INDEX ix_vacancies_published_at ON vacancies (published_at DESC);
 CREATE INDEX ix_vacancies_area ON vacancies (area_external_id);
 CREATE INDEX ix_matches_score ON matches (score DESC);
 CREATE INDEX ix_matches_status ON matches (status);
-CREATE INDEX ix_parse_runs_started_at ON parse_runs (started_at DESC);
+CREATE INDEX ix_jobs_status ON jobs (status);
+CREATE INDEX ix_jobs_created_at ON jobs (created_at DESC);
+CREATE INDEX ix_jobs_resume ON jobs (resume_id);
 CREATE INDEX ix_spv_vacancy ON search_profile_vacancies (vacancy_id);
 CREATE UNIQUE INDEX ux_resume_languages_resume_language ON resume_languages (resume_id, language);
 CREATE INDEX ix_resume_languages_resume ON resume_languages (resume_id);
@@ -589,8 +611,8 @@ CREATE INDEX ix_resume_courses_resume ON resume_courses (resume_id);
 
 ## 4. Правила миграций
 
-1. Миграции генерируются `npm run db:generate` из `server/src/db/schema.ts`,
-   лежат в `server/src/db/migrations/`, применяются `npm run db:migrate`.
+1. Миграции пишутся вручную как SQL-файлы в `server/src/db/migrations/`,
+   применяются `npm run db:migrate` в порядке имён.
 2. **Применённую миграцию нельзя редактировать.** Ошибка исправляется новой миграцией.
 3. Каждая миграция атомарна и имеет осмысленное имя (`0003_add_matches_reasons`).
 4. Деструктивные изменения (удаление колонки/таблицы, смена типа) требуют:
@@ -607,6 +629,7 @@ CREATE INDEX ix_resume_courses_resume ON resume_courses (resume_id);
 - Запрещён `SELECT *` в коде приложения (кроме отладочных скриптов): перечисляйте колонки.
 - Пагинация — keyset (`WHERE published_at < :cursor ORDER BY published_at DESC LIMIT :n`)
   для больших выборок; `OFFSET` допустим только до 10 000 строк.
-- Транзакции — через `db.transaction()`; пакетные вставки — пачками не более 500 строк.
+- Транзакции — через `BEGIN`/`COMMIT` в `node:sqlite`; пакетные вставки — пачками
+  не более 500 строк.
 - Даты сравниваются строками ISO-8601 — это корректно при едином формате.
 - Все запросы живут в `server/src/db/repositories/`; SQL в роутах и сервисах запрещён.

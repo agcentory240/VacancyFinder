@@ -1,4 +1,4 @@
-import type { VacancySearchPeriod } from '@shared';
+import type { JobStatus, VacancySearchPeriod } from '@shared';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -22,6 +22,16 @@ const SEARCH_BUTTONS: { searchPeriod: VacancySearchPeriod; label: string }[] = [
   { searchPeriod: 1, label: 'Искать за сутки' },
 ];
 
+/** Подписи статусов задачи для пользователя. */
+const JOB_STATUS_LABELS: Record<JobStatus, string> = {
+  queued: 'в очереди',
+  running: 'выполняется',
+  succeeded: 'завершена',
+  partial: 'завершена частично',
+  failed: 'ошибка',
+  cancelled: 'отменена',
+};
+
 export function VacancyFind() {
   const dispatch = useAppDispatch();
   const { items, status, error } = useAppSelector((state) => state.resumes);
@@ -30,11 +40,48 @@ export function VacancyFind() {
   const [resumeId, setResumeId] = useState<string>('');
   const [isSubmitting, setSubmitting] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  /** Активная задача поиска; статус обновляется опросом GET /jobs/:id. */
+  const [activeJob, setActiveJob] = useState<{ id: number; status: JobStatus } | null>(null);
 
   useEffect(() => {
     // Для поиска вакансий нужны только активные резюме.
     void dispatch(fetchResumes({ withArchive: false }));
   }, [dispatch]);
+
+  const activeJobId = activeJob?.id ?? null;
+
+  useEffect(() => {
+    if (activeJobId === null) {
+      return;
+    }
+
+    const jobId: number = activeJobId;
+    let cancelled = false;
+
+    async function poll(): Promise<void> {
+      try {
+        const job = await vacancyService.getJob(jobId);
+
+        if (cancelled) {
+          return;
+        }
+
+        setActiveJob((current) =>
+          current && current.id === job.id ? { id: job.id, status: job.status } : current,
+        );
+      } catch {
+        // Сбой опроса не критичен — повторим на следующем интервале.
+      }
+    }
+
+    void poll();
+    const timer = setInterval(() => void poll(), 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeJobId]);
 
   const isResumeSelected = resumeId !== '';
 
@@ -49,8 +96,10 @@ export function VacancyFind() {
     setSearchError(null);
 
     try {
-      await vacancyService.startSearch(id, searchPeriod);
-      toast.success('Поиск вакансий запущен');
+      const result = await vacancyService.startSearch(id, searchPeriod);
+
+      setActiveJob({ id: result.jobId, status: result.status });
+      toast.success(`Поиск поставлен в очередь, задача #${result.jobId}`);
     } catch (cause) {
       setSearchError(
         cause instanceof Error ? cause.message : 'Не удалось запустить поиск вакансий',
@@ -127,6 +176,12 @@ export function VacancyFind() {
         </div>
 
         {searchError && <p className="text-sm text-destructive">{searchError}</p>}
+
+        {activeJob && (
+          <p className="text-sm text-muted-foreground">
+            Задача #{activeJob.id}: {JOB_STATUS_LABELS[activeJob.status]}
+          </p>
+        )}
 
         {!isResumeSelected && (
           <p className="text-xs text-muted-foreground">

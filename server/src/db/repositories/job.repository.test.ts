@@ -1,0 +1,89 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+process.env.DB_PATH = ':memory:';
+
+const { migrate } = await import('../migrate.js');
+const { closeDb, getDb } = await import('../client.js');
+const { createJob, deleteJob, getJobById, hasActiveJob, listJobs } = await import(
+  './job.repository.js'
+);
+const { createResume } = await import('./resume.repository.js');
+
+beforeAll(() => {
+  migrate();
+});
+
+afterAll(() => {
+  closeDb();
+});
+
+/** Резюме-фикстура для задач, привязанных к резюме. */
+function createResumeFixture(): number {
+  return createResume({
+    name: 'Job fixture',
+    lastName: 'Иванов',
+    firstName: 'Иван',
+    position: 'Backend-разработчик',
+    specializations: 'Node.js, TypeScript',
+    about: 'Опыт разработки серверных приложений.',
+  }).id;
+}
+
+describe('job repository', () => {
+  it('creates a queued vacancy search job', () => {
+    const resumeId = createResumeFixture();
+    const job = createJob({ type: 'vacancy_search', resumeId, searchPeriod: 7 });
+
+    expect(job).toMatchObject({
+      type: 'vacancy_search',
+      status: 'queued',
+      resumeId,
+      searchPeriod: 7,
+      progress: 0,
+      stats: null,
+      errorMessage: null,
+      startedAt: null,
+      finishedAt: null,
+    });
+    expect(job.createdAt).toMatch(/Z$/);
+  });
+
+  it('returns jobs newest first', () => {
+    const first = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 0 });
+    const second = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    const ids = listJobs().map((job) => job.id);
+
+    expect(ids.indexOf(second.id)).toBeLessThan(ids.indexOf(first.id));
+  });
+
+  it('returns null for a missing job', () => {
+    expect(getJobById(999_999)).toBeNull();
+  });
+
+  it('reports an active job while one is queued', () => {
+    createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 3 });
+
+    expect(hasActiveJob()).toBe(true);
+  });
+
+  it('deletes a queued job', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    expect(deleteJob(job.id)).toBe('deleted');
+    expect(getJobById(job.id)).toBeNull();
+  });
+
+  it('returns not_found when deleting a missing job', () => {
+    expect(deleteJob(999_999)).toBe('not_found');
+  });
+
+  it('does not delete a running job', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    getDb().prepare("UPDATE jobs SET status = 'running' WHERE id = ?").run(job.id);
+
+    expect(deleteJob(job.id)).toBe('running');
+    expect(getJobById(job.id)?.status).toBe('running');
+  });
+});

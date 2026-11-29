@@ -1,5 +1,5 @@
 // Сервис вакансий: сетевые вызовы без состояния.
-import type { VacancySearchPeriod, VacancySearchStartResult } from '@shared';
+import type { Job, VacancySearchPeriod, VacancySearchStartResult } from '@shared';
 
 import { API_URL } from '@/lib/config';
 
@@ -19,7 +19,7 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 export const vacancyService = {
-  /** Запускает поиск вакансий по резюме за указанный период. */
+  /** Ставит поиск вакансий в очередь и возвращает идентификатор задачи. */
   async startSearch(
     resumeId: number,
     searchPeriod: VacancySearchPeriod,
@@ -35,5 +35,16 @@ export const vacancyService = {
     }
 
     return (await response.json()) as VacancySearchStartResult;
+  },
+
+  /** Читает статус задачи — используется для polling прогресса. */
+  async getJob(jobId: number): Promise<Job> {
+    const response = await fetch(`${API_URL}/jobs/${jobId}`);
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    return (await response.json()) as Job;
   },
 };

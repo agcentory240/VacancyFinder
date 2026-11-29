@@ -16,12 +16,13 @@
 | Слой | Технологии |
 | --- | --- |
 | Панель | React, TypeScript, Vite |
-| Сервер | Node.js, TypeScript |
+| Сервер | Node.js 22+, TypeScript, Express 4 |
 | Парсинг | Playwright, API hh.ru |
-| Хранилище | SQLite (WAL) |
+| Хранилище | SQLite (WAL), `node:sqlite`, SQL-миграции вручную |
 
-Подробнее — [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) и
-[`docs/ADR/0001-stack-and-monorepo.md`](docs/ADR/0001-stack-and-monorepo.md).
+Подробнее — [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md),
+[`docs/ADR/0001-stack-and-monorepo.md`](docs/ADR/0001-stack-and-monorepo.md) и
+[`docs/ADR/0002-express-node-sqlite.md`](docs/ADR/0002-express-node-sqlite.md).
 
 ## Структура репозитория
 
@@ -31,7 +32,7 @@ VacancyFinder/
 ├── docs/          # архитектура, конвенции, модель данных, парсинг, матчинг, roadmap
 ├── panel/         # React-панель управления
 ├── server/        # Node.js API, парсер, планировщик
-├── shared/        # общие типы и zod-схемы API
+├── shared/        # общие типы API
 └── data/          # файлы SQLite и артефакты прогонов (не коммитятся)
 ```
 
