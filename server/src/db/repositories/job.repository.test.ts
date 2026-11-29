@@ -4,8 +4,19 @@ process.env.DB_PATH = ':memory:';
 
 const { migrate } = await import('../migrate.js');
 const { closeDb, getDb } = await import('../client.js');
-const { cancelJob, createJob, deleteJob, getJobById, hasActiveJob, listJobs, updateJobProgress } =
-  await import('./job.repository.js');
+const {
+  cancelJob,
+  createJob,
+  deleteJob,
+  finishJob,
+  getJobById,
+  getNextQueuedJob,
+  hasActiveJob,
+  listJobs,
+  startJob,
+  updateJobProgress,
+  updateJobStats,
+} = await import('./job.repository.js');
 const { createResume } = await import('./resume.repository.js');
 
 beforeAll(() => {
@@ -154,5 +165,46 @@ describe('job repository', () => {
 
   it('returns not_found when cancelling a missing job', () => {
     expect(cancelJob(999_999)).toBe('not_found');
+  });
+
+  it('returns the oldest queued job', () => {
+    const queued = listJobs().filter((job) => job.status === 'queued');
+    const oldest = [...queued].sort((a, b) => a.id - b.id)[0];
+
+    expect(getNextQueuedJob()?.id).toBe(oldest?.id);
+  });
+
+  it('starts a queued job only once', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    expect(startJob(job.id)).toBe(true);
+    expect(getJobById(job.id)).toMatchObject({ status: 'running', progress: 0 });
+    expect(getJobById(job.id)?.startedAt).toMatch(/Z$/);
+
+    expect(startJob(job.id)).toBe(false);
+  });
+
+  it('finishes a job and stores stats', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    startJob(job.id);
+    finishJob(job.id, 'succeeded', null, { pages: 2, inserted: 40 });
+
+    const finished = getJobById(job.id);
+
+    expect(finished).toMatchObject({
+      status: 'succeeded',
+      progress: 100,
+      stats: { pages: 2, inserted: 40 },
+    });
+    expect(finished?.finishedAt).toMatch(/Z$/);
+  });
+
+  it('stores job stats separately', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 1 });
+
+    updateJobStats(job.id, { requests: 3, errors: 1 });
+
+    expect(getJobById(job.id)?.stats).toEqual({ requests: 3, errors: 1 });
   });
 });

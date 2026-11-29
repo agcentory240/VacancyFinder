@@ -13,6 +13,7 @@ import { resumeStopWordsRouter } from './api/routes/resume-stop-words.routes.js'
 import { resumesRouter } from './api/routes/resumes.routes.js';
 import { vacanciesRouter } from './api/routes/vacancies.routes.js';
 import { migrate } from './db/migrate.js';
+import { startJobScheduler } from './jobs/scheduler.js';
 
 const PORT = 4999;
 
@@ -51,6 +52,8 @@ app.use(jobsRouter);
 app.use(vacanciesRouter);
 
 const applied = migrate();
+
+startJobScheduler();
 
 app.listen(PORT, () => {
   // eslint-disable-next-line no-console

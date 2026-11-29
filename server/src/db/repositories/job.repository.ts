@@ -134,6 +134,82 @@ export function hasActiveJob(): boolean {
   return row !== undefined;
 }
 
+/** true, если прямо сейчас выполняется задача (`running`). */
+export function hasRunningJob(): boolean {
+  const row = getDb()
+    .prepare("SELECT id FROM jobs WHERE status = 'running' LIMIT 1")
+    .get();
+
+  return row !== undefined;
+}
+
+/** Первая задача в очереди (FIFO, старые сверху) или null, если очередь пуста. */
+export function getNextQueuedJob(): Job | null {
+  const row = getDb()
+    .prepare(`SELECT ${JOB_COLUMNS} FROM jobs WHERE status = 'queued' ORDER BY id ASC LIMIT 1`)
+    .get() as unknown as JobRow | undefined;
+
+  return row ? toJob(row) : null;
+}
+
+/**
+ * Переводит задачу `queued` → `running` и фиксирует `started_at`.
+ * Возвращает false, если задачу уже забрал другой запуск (гонка).
+ */
+export function startJob(id: number): boolean {
+  const result = getDb()
+    .prepare(
+      `UPDATE jobs
+       SET status = 'running',
+           started_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+           progress = 0,
+           error_message = NULL
+       WHERE id = ? AND status = 'queued'`,
+    )
+    .run(id);
+
+  return Number(result.changes) > 0;
+}
+
+/** Сохраняет счётчики выполнения задачи (`stats` в виде JSON). */
+export function updateJobStats(id: number, stats: JobStats): void {
+  getDb()
+    .prepare('UPDATE jobs SET stats = ? WHERE id = ?')
+    .run(JSON.stringify(stats), id);
+}
+
+/** Финальные статусы задачи. */
+export type JobFinalStatus = 'succeeded' | 'partial' | 'failed';
+
+/**
+ * Завершает задачу: фиксирует статус, статистику и время окончания.
+ * Успешная задача получает прогресс 100; у остальных прогресс не понижается.
+ */
+export function finishJob(
+  id: number,
+  status: JobFinalStatus,
+  errorMessage: string | null = null,
+  stats?: JobStats,
+): void {
+  getDb()
+    .prepare(
+      `UPDATE jobs
+       SET status = ?,
+           progress = COALESCE(?, progress),
+           error_message = ?,
+           stats = COALESCE(?, stats),
+           finished_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+       WHERE id = ?`,
+    )
+    .run(
+      status,
+      status === 'succeeded' ? 100 : null,
+      errorMessage,
+      stats ? JSON.stringify(stats) : null,
+      id,
+    );
+}
+
 export interface CreateJobInput {
   type: JobType;
   resumeId?: number | null;

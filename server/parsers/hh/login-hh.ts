@@ -19,13 +19,21 @@ function assertResumeId(resumeId: number): void {
 }
 
 /**
+ * Каталог артефактов резюме: `resume/<resume_id>`.
+ * Здесь хранятся профиль браузера и результаты парсинга.
+ */
+export function getResumeArtifactsDir(resumeId: number): string {
+  assertResumeId(resumeId);
+
+  return path.join(RESUME_DIR, String(resumeId));
+}
+
+/**
  * Каталог persistent-профиля браузера конкретного резюме:
  * `resume/<resume_id>/browser-profile`.
  */
 export function getBrowserProfileDir(resumeId: number): string {
-  assertResumeId(resumeId);
-
-  return path.join(RESUME_DIR, String(resumeId), PROFILE_DIR_NAME);
+  return path.join(getResumeArtifactsDir(resumeId), PROFILE_DIR_NAME);
 }
 
 /**
