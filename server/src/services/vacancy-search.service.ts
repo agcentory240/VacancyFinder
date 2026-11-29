@@ -17,6 +17,9 @@ import {
   updateJobStats,
 } from '../db/repositories/job.repository.js';
 import { getResumeById } from '../db/repositories/resume.repository.js';
+import { upsertHhVacancies } from '../db/repositories/vacancy.repository.js';
+
+import { filterVacanciesByStopWords } from './vacancy-ai-filter.service.js';
 
 /** Предел глубины выдачи на одну фразу (hh.ru отдаёт ограниченное число страниц). */
 const MAX_PAGES = 20;
@@ -127,6 +130,9 @@ export async function runVacancySearch(jobId: number): Promise<void> {
     updated: 0,
     skipped: 0,
     errors: 0,
+    aiChecked: 0,
+    aiRejected: 0,
+    aiErrors: 0,
   };
   const delay = requestDelayMs();
 
@@ -158,7 +164,12 @@ export async function runVacancySearch(jobId: number): Promise<void> {
 
         for (const vacancy of result.vacancies) {
           saveVacancy(resumeId, vacancy);
-          stats.inserted++;
+        }
+
+        if (result.vacancies.length > 0) {
+          const saved = upsertHhVacancies(result.vacancies);
+          stats.inserted += saved.inserted;
+          stats.updated += saved.updated;
         }
 
         stats.pages++;
@@ -190,7 +201,36 @@ export async function runVacancySearch(jobId: number): Promise<void> {
       });
     }
 
-    finishJob(jobId, 'succeeded', null, stats);
+    // ИИ-фильтрация по стоп-словам резюме: только после полного обхода выдачи.
+    updateJobProgress(jobId, {
+      currentPhrase: 'ИИ-фильтрация по стоп-словам',
+      totalPages: null,
+      processedPages: 0,
+      progress: 90,
+    });
+
+    let aiError: string | null = null;
+
+    try {
+      const aiResult = await filterVacanciesByStopWords({
+        resumeId,
+        onProgress: (processed, total) => {
+          const ratio = total > 0 ? processed / total : 1;
+          updateJobProgress(jobId, { progress: Math.min(99, 90 + Math.round(ratio * 9)) });
+        },
+      });
+
+      stats.aiChecked = aiResult.checked;
+      stats.aiRejected = aiResult.rejected;
+      updateJobStats(jobId, stats);
+    } catch (error) {
+      // Сбор вакансий уже выполнен — сбой ИИ не отменяет результат, но задача `partial`.
+      aiError = error instanceof Error ? error.message : String(error);
+      stats.aiErrors += 1;
+      updateJobStats(jobId, stats);
+    }
+
+    finishJob(jobId, aiError ? 'partial' : 'succeeded', aiError, stats);
   } catch (error) {
     finishJob(jobId, 'failed', error instanceof Error ? error.message : String(error), stats);
   } finally {

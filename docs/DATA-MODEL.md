@@ -471,7 +471,8 @@ API:
 
 Миграции: `server/src/db/migrations/0017_create_vacancies.sql`,
 `server/src/db/migrations/0018_add_vacancy_user_fields.sql`,
-`server/src/db/migrations/0019_extend_vacancy_status_rejected.sql`.
+`server/src/db/migrations/0019_extend_vacancy_status_rejected.sql`,
+`server/src/db/migrations/0020_add_vacancy_ai_filter.sql`.
 
 | Колонка | Тип | Описание |
 | --- | --- | --- |
@@ -484,13 +485,35 @@ API:
 | `url` | TEXT | Абсолютный URL карточки вакансии hh.ru; NULL — ссылку извлечь не удалось |
 | `viewed` | INTEGER NOT NULL DEFAULT 0 | 0/1 — вакансия просмотрена пользователем |
 | `status` | TEXT | Решение пользователя: `applied` («Откликнулись»), `wrong_profile` («Не тот профиль»), `ignored` («Не учитываем»), `rejected` («Отклонено»); NULL — не размечено |
+| `ai_filtered` | INTEGER NOT NULL DEFAULT 0 | 0/1 — вакансия уже проверена ИИ-фильтром по стоп-словам (повторно не проверяется) |
+| `ai_reason_first` | TEXT | Очень краткая причина вердикта ИИ; NULL — ещё не проверялась |
 
 Инварианты: `id` уникален — одна запись на вакансию hh.ru; `viewed IN (0, 1)`;
+`ai_filtered IN (0, 1)`;
 `status IS NULL OR status IN ('applied', 'wrong_profile', 'ignored', 'rejected')` (проверяется CHECK).
 
-Файлы найденных вакансий хранятся вне SQLite: `resume/<resume_id>/vacancies/hh.ru/<id>.json`.
+Вакансии записываются в таблицу при сборе задачи `vacancy_search`: сервис делает upsert
+по `id` (обновляются `name`, `company`, `description`, `url`; пользовательские поля
+`viewed`, `status` и AI-фильтр не перетираются). Дубликаты не создаются.
+
+Файлы найденных вакансий дополнительно хранятся вне SQLite:
+`resume/<resume_id>/vacancies/hh.ru/<id>.json`.
 Таблица `vacancies` не содержит `resume_id`, поэтому связь «резюме ↔ вакансия» определяется
 через артефакты профиля: имя файла равно `id` вакансии.
+
+ИИ-фильтрация по стоп-словам (сервис `server/src/services/vacancy-ai-filter.service.ts`)
+выполняется в той же задаче сразу после обхода выдачи, если у резюме есть стоп-слова:
+
+- кандидаты — вакансии из `vacancies` с `ai_filtered = 0`, чьи `id` присутствуют среди
+  JSON-артефактов резюме;
+- вакансии отправляются в DeepSeek пачками по 50 (название, компания, описание или
+  `vacancy_full_text`, обрезанное до 1200 символов);
+- по каждой вакансии модель возвращает `{ id, rejected, reason }`;
+- для всех проверенных ставится `ai_filtered = 1` и `ai_reason_first = reason`;
+- отклонённая вакансия получает `status = 'rejected'` и `viewed = 1`, но только если
+  пользователь ещё не выставил решение вручную (`status IS NULL`);
+- сбой ИИ не отменяет собранные данные: задача завершается `partial`, счётчики
+  `aiChecked` / `aiRejected` / `aiErrors` пишутся в `jobs.stats`.
 
 API очистки:
 

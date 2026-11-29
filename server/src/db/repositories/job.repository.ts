@@ -15,6 +15,12 @@ export interface JobStats {
   updated?: number;
   skipped?: number;
   errors?: number;
+  /** Сколько вакансий проверено ИИ-фильтром по стоп-словам. */
+  aiChecked?: number;
+  /** Сколько вакансий ИИ отклонил. */
+  aiRejected?: number;
+  /** Сколько вакансий не удалось проверить из-за сбоя ИИ. */
+  aiErrors?: number;
 }
 
 /** Задача очереди в доменном виде. */
