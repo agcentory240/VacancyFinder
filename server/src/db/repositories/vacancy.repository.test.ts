@@ -7,7 +7,9 @@ const { closeDb, getDb } = await import('../client.js');
 const {
   applyVacancyAiVerdicts,
   deleteHhVacanciesByIds,
+  listVacancies,
   listVacanciesPendingAiFilter,
+  updateVacancyReview,
   upsertHhVacancies,
 } = await import('./vacancy.repository.js');
 
@@ -259,5 +261,150 @@ describe('vacancy AI filter fields', () => {
 
   it('does nothing for empty verdicts', () => {
     expect(applyVacancyAiVerdicts([])).toBe(0);
+  });
+});
+
+describe('listVacancies', () => {
+  it('sorts by parsed_at desc and paginates by cursor', () => {
+    const insert = getDb().prepare(
+      `INSERT INTO vacancies
+         (source, id, name, company, description, url, status, ai_reason_first, parsed_at)
+       VALUES ('hh', ?, ?, NULL, ?, ?, ?, ?, ?)`,
+    );
+
+    insert.run(
+      '801',
+      'Older vacancy',
+      'old description',
+      'https://hh.ru/vacancy/801',
+      'applied',
+      'Подходит по профилю',
+      '2999-01-01T00:00:00.000Z',
+    );
+    insert.run('802', 'Middle vacancy', null, null, null, null, '2999-02-01T00:00:00.000Z');
+    insert.run(
+      '803',
+      'Newest vacancy',
+      'new description',
+      'https://hh.ru/vacancy/803',
+      'rejected',
+      'Другое направление',
+      '2999-03-01T00:00:00.000Z',
+    );
+
+    const first = listVacancies({
+      limit: 2,
+      cursor: null,
+      includeRejected: true,
+      includeViewed: true,
+    });
+
+    expect(first.items.map((item) => item.id)).toEqual(['803', '802']);
+    expect(first.items[0]).toEqual({
+      id: '803',
+      name: 'Newest vacancy',
+      company: null,
+      description: 'new description',
+      url: 'https://hh.ru/vacancy/803',
+      status: 'rejected',
+      aiReason: 'Другое направление',
+      parsedAt: '2999-03-01T00:00:00.000Z',
+    });
+    expect(first.nextCursor).toEqual({
+      parsedAt: '2999-02-01T00:00:00.000Z',
+      id: '802',
+    });
+
+    const second = listVacancies({
+      limit: 2,
+      cursor: first.nextCursor,
+      includeRejected: true,
+      includeViewed: true,
+    });
+
+    expect(second.items[0]?.id).toBe('801');
+    expect(second.items.map((item) => item.id)).not.toContain('803');
+  });
+
+  it('returns null cursor when the page is the last one', () => {
+    const page = listVacancies({
+      limit: 200,
+      cursor: null,
+      includeRejected: true,
+      includeViewed: true,
+    });
+
+    expect(page.items.length).toBeGreaterThan(0);
+    expect(page.nextCursor).toBeNull();
+    expect(page.total).toBe(page.items.length);
+  });
+
+  it('hides rejected vacancies by default and reports total', () => {
+    const withoutRejected = listVacancies({
+      limit: 200,
+      cursor: null,
+      includeRejected: false,
+      includeViewed: true,
+    });
+    const withRejected = listVacancies({
+      limit: 200,
+      cursor: null,
+      includeRejected: true,
+      includeViewed: true,
+    });
+
+    expect(withoutRejected.items.some((item) => item.id === '803')).toBe(false);
+    expect(withRejected.items.some((item) => item.id === '803')).toBe(true);
+    expect(withRejected.total).toBeGreaterThan(withoutRejected.total);
+    expect(withoutRejected.total).toBe(withoutRejected.items.length);
+  });
+
+  it('hides viewed vacancies by default', () => {
+    getDb().prepare("UPDATE vacancies SET viewed = 1 WHERE id = '802'").run();
+
+    const withoutViewed = listVacancies({
+      limit: 200,
+      cursor: null,
+      includeRejected: true,
+      includeViewed: false,
+    });
+    const withViewed = listVacancies({
+      limit: 200,
+      cursor: null,
+      includeRejected: true,
+      includeViewed: true,
+    });
+
+    expect(withoutViewed.items.some((item) => item.id === '802')).toBe(false);
+    expect(withViewed.items.some((item) => item.id === '802')).toBe(true);
+    expect(withViewed.total).toBeGreaterThan(withoutViewed.total);
+  });
+});
+
+describe('updateVacancyReview', () => {
+  it('sets status and viewed flag', () => {
+    upsertHhVacancies([
+      { id: '901', url: null, name: 'Review me', company: null, description: null },
+    ]);
+
+    expect(updateVacancyReview('901', { status: 'ignored', viewed: true })).toBe(true);
+
+    const row = getDb()
+      .prepare('SELECT status, viewed FROM vacancies WHERE id = ?')
+      .get('901') as unknown as { status: string | null; viewed: number };
+
+    expect(row).toEqual({ status: 'ignored', viewed: 1 });
+
+    expect(updateVacancyReview('901', { status: 'wrong_profile', viewed: true })).toBe(true);
+
+    const updated = getDb()
+      .prepare('SELECT status, viewed FROM vacancies WHERE id = ?')
+      .get('901') as unknown as { status: string | null; viewed: number };
+
+    expect(updated).toEqual({ status: 'wrong_profile', viewed: 1 });
+  });
+
+  it('returns false for unknown vacancy', () => {
+    expect(updateVacancyReview('missing', { status: 'ignored', viewed: true })).toBe(false);
   });
 });

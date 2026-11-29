@@ -472,7 +472,8 @@ API:
 Миграции: `server/src/db/migrations/0017_create_vacancies.sql`,
 `server/src/db/migrations/0018_add_vacancy_user_fields.sql`,
 `server/src/db/migrations/0019_extend_vacancy_status_rejected.sql`,
-`server/src/db/migrations/0020_add_vacancy_ai_filter.sql`.
+`server/src/db/migrations/0020_add_vacancy_ai_filter.sql`,
+`server/src/db/migrations/0021_add_vacancy_parsed_at.sql`.
 
 | Колонка | Тип | Описание |
 | --- | --- | --- |
@@ -487,14 +488,17 @@ API:
 | `status` | TEXT | Решение пользователя: `applied` («Откликнулись»), `wrong_profile` («Не тот профиль»), `ignored` («Не учитываем»), `rejected` («Отклонено»); NULL — не размечено |
 | `ai_filtered` | INTEGER NOT NULL DEFAULT 0 | 0/1 — вакансия уже проверена ИИ-фильтром по стоп-словам (повторно не проверяется) |
 | `ai_reason_first` | TEXT | Очень краткая причина вердикта ИИ; NULL — ещё не проверялась |
+| `parsed_at` | TEXT NOT NULL DEFAULT `''` | Время последней фиксации вакансии парсером (ISO-8601 UTC); у записей до миграции 0021 — пустая строка |
 
 Инварианты: `id` уникален — одна запись на вакансию hh.ru; `viewed IN (0, 1)`;
 `ai_filtered IN (0, 1)`;
 `status IS NULL OR status IN ('applied', 'wrong_profile', 'ignored', 'rejected')` (проверяется CHECK).
 
 Вакансии записываются в таблицу при сборе задачи `vacancy_search`: сервис делает upsert
-по `id` (обновляются `name`, `company`, `description`, `url`; пользовательские поля
-`viewed`, `status` и AI-фильтр не перетираются). Дубликаты не создаются.
+по `id` (обновляются `name`, `company`, `description`, `url`, `parsed_at`; пользовательские
+поля `viewed`, `status` и AI-фильтр не перетираются). Дубликаты не создаются.
+`parsed_at` перезаписывается при каждой встрече вакансии и используется для сортировки
+списка «свежие сверху»; индекс `ix_vacancies_parsed_at (parsed_at DESC, id DESC)`.
 
 Файлы найденных вакансий дополнительно хранятся вне SQLite:
 `resume/<resume_id>/vacancies/hh.ru/<id>.json`.
@@ -515,10 +519,12 @@ API:
 - сбой ИИ не отменяет собранные данные: задача завершается `partial`, счётчики
   `aiChecked` / `aiRejected` / `aiErrors` пишутся в `jobs.stats`.
 
-API очистки:
+API списка и очистки:
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
+| GET | `/vacancies` | Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`). Параметры `limit` (1..200, по умолчанию 50), `cursor` (`<parsed_at>|<id>` из `nextCursor` предыдущего ответа), `include_rejected` (`true`/`1` — показывать вакансии со статусом `rejected`) и `include_viewed` (`true`/`1` — показывать просмотренные). По умолчанию отклонённые и просмотренные вакансии скрыты. Ответ `{ ok: true, items, total, nextCursor }`, где элемент — `{ id, name, company, description, url, status, aiReason, parsedAt }`, `total` — количество вакансий с учётом фильтров, `nextCursor = null` — данных больше нет. |
+| PATCH | `/vacancies/:vacancy_id` | Сохраняет решение пользователя по вакансии. Тело `{ status, viewed? }`, где `status` — `applied` / `wrong_profile` / `ignored` / `rejected`, `viewed` по умолчанию `true`. Ответ `{ ok: true }`; неизвестная вакансия — `404`. |
 | DELETE | `/vacancies/resume/:resume_id` | Удаляет JSON-файлы каталога `vacancies`, записи `vacancies` с этими `id` и все задачи очереди по резюме. Ответ `{ ok: true, removedFiles, removedVacancies, removedJobs }`. Если по резюме выполняется задача (`running`) — `409`, ничего не удаляется. |
 
 ### 2.5 `search_profile_vacancies` — связь «профиль ↔ найденная вакансия»

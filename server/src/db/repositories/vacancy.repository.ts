@@ -41,12 +41,72 @@ export interface VacancyUpsertResult {
   updated: number;
 }
 
+/** Обновление решения пользователя по вакансии. */
+export interface VacancyReviewUpdate {
+  /** Новый статус: `applied`, `wrong_profile`, `ignored`, `rejected`. */
+  status: string;
+  /** true — отметить вакансию просмотренной. */
+  viewed: boolean;
+}
+
+/** Позиция курсора списка: время фиксации и id вакансии (сортировка DESC). */
+export interface VacancyListCursor {
+  parsedAt: string;
+  id: string;
+}
+
+/** Параметры выборки списка найденных вакансий. */
+export interface VacancyListParams {
+  /** Размер страницы, 1..200. */
+  limit: number;
+  /** Позиция, с которой продолжается выборка; null — с начала. */
+  cursor: VacancyListCursor | null;
+  /** true — включать вакансии со статусом «Отклонено»; по умолчанию они скрыты. */
+  includeRejected: boolean;
+  /** true — включать просмотренные вакансии; по умолчанию они скрыты. */
+  includeViewed: boolean;
+}
+
+/** Строка списка найденных вакансий. */
+export interface VacancyListItem {
+  id: string;
+  name: string;
+  company: string | null;
+  description: string | null;
+  url: string | null;
+  status: string | null;
+  /** Краткий ответ ИИ-фильтра; null — ещё не проверялась. */
+  aiReason: string | null;
+  /** Время последней фиксации парсером, ISO-8601 UTC. */
+  parsedAt: string;
+}
+
+/** Страница списка найденных вакансий. */
+export interface VacancyListPage {
+  items: VacancyListItem[];
+  /** Всего вакансий с учётом фильтров (без учёта пагинации). */
+  total: number;
+  /** Курсор следующей страницы; null — данных больше нет. */
+  nextCursor: VacancyListCursor | null;
+}
+
 interface VacancyAiCandidateRow {
   id: string;
   name: string;
   company: string | null;
   description: string | null;
   vacancy_full_text: string | null;
+}
+
+interface VacancyListRow {
+  id: string;
+  name: string;
+  company: string | null;
+  description: string | null;
+  url: string | null;
+  status: string | null;
+  ai_reason_first: string | null;
+  parsed_at: string;
 }
 
 /** Делит список на пачки заданного размера. */
@@ -123,19 +183,21 @@ export function upsertHhVacancies(items: readonly VacancyUpsertItem[]): VacancyU
 
   const db = getDb();
   const entries = [...unique.values()];
+  const parsedAt = new Date().toISOString();
   let inserted = 0;
 
   db.exec('BEGIN');
 
   try {
     const upsert = db.prepare(
-      `INSERT INTO vacancies (id, source, name, company, description, vacancy_full_text, url)
-       VALUES (?, 'hh', ?, ?, ?, '', ?)
+      `INSERT INTO vacancies (id, source, name, company, description, vacancy_full_text, url, parsed_at)
+       VALUES (?, 'hh', ?, ?, ?, '', ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          name = excluded.name,
          company = COALESCE(excluded.company, vacancies.company),
          description = COALESCE(excluded.description, vacancies.description),
-         url = COALESCE(excluded.url, vacancies.url)`,
+         url = COALESCE(excluded.url, vacancies.url),
+         parsed_at = excluded.parsed_at`,
     );
 
     for (const batch of chunk(entries, MAX_IDS_PER_QUERY)) {
@@ -150,7 +212,7 @@ export function upsertHhVacancies(items: readonly VacancyUpsertItem[]): VacancyU
           inserted++;
         }
 
-        upsert.run(entry.id, entry.name, entry.company, entry.description, entry.url);
+        upsert.run(entry.id, entry.name, entry.company, entry.description, entry.url, parsedAt);
       }
     }
 
@@ -243,4 +305,85 @@ export function applyVacancyAiVerdicts(verdicts: readonly VacancyAiVerdict[]): n
   }
 
   return changed;
+}
+
+/**
+ * Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`),
+ * курсорная пагинация. Запрашивает `limit + 1` строк, чтобы определить наличие
+ * следующей страницы. Отклонённые и просмотренные вакансии скрыты, если
+ * `includeRejected` / `includeViewed` не заданы.
+ */
+export function listVacancies(params: VacancyListParams): VacancyListPage {
+  const db = getDb();
+  const limit = Math.trunc(params.limit);
+  const cursor = params.cursor;
+  const filters = ["source = 'hh'"];
+  const filterValues: Array<string | number> = [];
+
+  if (!params.includeRejected) {
+    filters.push("(status IS NULL OR status <> 'rejected')");
+  }
+
+  if (!params.includeViewed) {
+    filters.push('viewed = 0');
+  }
+
+  const totalRow = db
+    .prepare(`SELECT COUNT(*) AS total FROM vacancies WHERE ${filters.join(' AND ')}`)
+    .get(...filterValues) as unknown as { total: number };
+
+  const conditions = [...filters];
+  const values = [...filterValues];
+
+  if (cursor) {
+    conditions.push('(parsed_at < ? OR (parsed_at = ? AND id < ?))');
+    values.push(cursor.parsedAt, cursor.parsedAt, cursor.id);
+  }
+
+  values.push(limit + 1);
+
+  const rows = db
+    .prepare(
+      `SELECT id, name, company, description, url, status, ai_reason_first, parsed_at
+       FROM vacancies
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY parsed_at DESC, id DESC
+       LIMIT ?`,
+    )
+    .all(...values) as unknown as VacancyListRow[];
+
+  const pageRows = rows.slice(0, limit);
+  const lastRow = pageRows.at(-1);
+
+  return {
+    items: pageRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      company: row.company,
+      description: row.description,
+      url: row.url,
+      status: row.status,
+      aiReason: row.ai_reason_first,
+      parsedAt: row.parsed_at,
+    })),
+    total: Number(totalRow.total),
+    nextCursor:
+      rows.length > limit && lastRow ? { parsedAt: lastRow.parsed_at, id: lastRow.id } : null,
+  };
+}
+
+/**
+ * Сохраняет решение пользователя по вакансии hh: статус и признак просмотра.
+ * Возвращает false, если вакансия не найдена.
+ */
+export function updateVacancyReview(id: string, update: VacancyReviewUpdate): boolean {
+  const result = getDb()
+    .prepare(
+      `UPDATE vacancies
+       SET status = ?, viewed = ?
+       WHERE source = 'hh' AND id = ?`,
+    )
+    .run(update.status, update.viewed ? 1 : 0, id);
+
+  return Number(result.changes) > 0;
 }

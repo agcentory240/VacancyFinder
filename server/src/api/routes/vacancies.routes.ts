@@ -1,8 +1,13 @@
-// Роуты работы с вакансиями: постановка поиска в очередь и очистка найденного.
+// Роуты работы с вакансиями: постановка поиска в очередь, список найденного и очистка.
 import { Router } from 'express';
 
 import { createJob, hasActiveJob } from '../../db/repositories/job.repository.js';
 import { getResumeById } from '../../db/repositories/resume.repository.js';
+import {
+  listVacancies,
+  updateVacancyReview,
+  type VacancyListCursor,
+} from '../../db/repositories/vacancy.repository.js';
 import { cleanupResumeVacancies } from '../../services/vacancy-cleanup.service.js';
 
 export const vacanciesRouter = Router();
@@ -10,9 +15,36 @@ export const vacanciesRouter = Router();
 /** Допустимые значения `search_period`: 7/3/1 — дни, 0 — за всё время. */
 const SEARCH_PERIODS = [7, 3, 1, 0] as const;
 
+/** Допустимые статусы вакансии (решение пользователя). */
+const VACANCY_STATUSES = ['applied', 'wrong_profile', 'ignored', 'rejected'] as const;
+
+/** Пагинация списка найденных вакансий. */
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 200;
+
 type SearchPeriod = (typeof SEARCH_PERIODS)[number];
 
 type Body = Record<string, unknown>;
+
+/** Разбирает курсор вида `<parsed_at>|<id>`; null — курсор не задан или некорректен. */
+function parseCursor(value: unknown): VacancyListCursor | null {
+  if (typeof value !== 'string' || value === '') {
+    return null;
+  }
+
+  const separator = value.lastIndexOf('|');
+
+  if (separator <= 0) {
+    return null;
+  }
+
+  return { parsedAt: value.slice(0, separator), id: value.slice(separator + 1) };
+}
+
+/** Сериализует курсор обратно в строку для ответа. */
+function formatCursor(cursor: VacancyListCursor): string {
+  return `${cursor.parsedAt}|${cursor.id}`;
+}
 
 function asBody(body: unknown): Body {
   return body && typeof body === 'object' ? (body as Body) : {};
@@ -62,6 +94,103 @@ vacanciesRouter.post('/vacancies/search', (req, res) => {
     });
 
     res.status(202).json({ ok: true, jobId: job.id, status: job.status });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+/**
+ * GET /vacancies — страница списка найденных вакансий, свежие сверху.
+ * Пагинация курсорная: `limit` (1..200, по умолчанию 50) + `cursor`.
+ * `include_rejected=true` показывает вакансии со статусом «Отклонено»,
+ * `include_viewed=true` — просмотренные; по умолчанию и те, и другие скрыты.
+ */
+vacanciesRouter.get('/vacancies', (req, res) => {
+  const rawLimit = req.query.limit;
+  const limit = rawLimit === undefined ? DEFAULT_LIMIT : Number(rawLimit);
+
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+    res.status(400).json({
+      ok: false,
+      error: `Параметр limit должен быть целым числом от 1 до ${MAX_LIMIT}`,
+    });
+    return;
+  }
+
+  const rawCursor = req.query.cursor;
+  const cursor = parseCursor(rawCursor);
+
+  if (rawCursor !== undefined && rawCursor !== '' && cursor === null) {
+    res.status(400).json({ ok: false, error: 'Некорректный параметр cursor' });
+    return;
+  }
+
+  const rawIncludeRejected = req.query.include_rejected;
+  const includeRejected = rawIncludeRejected === 'true' || rawIncludeRejected === '1';
+
+  const rawIncludeViewed = req.query.include_viewed;
+  const includeViewed = rawIncludeViewed === 'true' || rawIncludeViewed === '1';
+
+  try {
+    const page = listVacancies({ limit, cursor, includeRejected, includeViewed });
+
+    res.json({
+      ok: true,
+      items: page.items,
+      total: page.total,
+      nextCursor: page.nextCursor ? formatCursor(page.nextCursor) : null,
+    });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+/**
+ * PATCH /vacancies/:vacancy_id — сохраняет решение пользователя по вакансии.
+ * Тело: `{ status, viewed? }`; `viewed` по умолчанию true.
+ */
+vacanciesRouter.patch('/vacancies/:vacancy_id', (req, res) => {
+  const vacancyId = String(req.params.vacancy_id ?? '').trim();
+
+  if (vacancyId === '') {
+    res.status(400).json({ ok: false, error: 'Укажите корректный id вакансии' });
+    return;
+  }
+
+  const body = asBody(req.body);
+  const status = body.status;
+
+  if (typeof status !== 'string' || !(VACANCY_STATUSES as readonly string[]).includes(status)) {
+    res.status(400).json({
+      ok: false,
+      error: `Поле status должно быть одним из значений: ${VACANCY_STATUSES.join(', ')}`,
+    });
+    return;
+  }
+
+  if (body.viewed !== undefined && typeof body.viewed !== 'boolean') {
+    res.status(400).json({ ok: false, error: 'Поле viewed должно быть true или false' });
+    return;
+  }
+
+  try {
+    const updated = updateVacancyReview(vacancyId, {
+      status,
+      viewed: body.viewed === undefined ? true : body.viewed,
+    });
+
+    if (!updated) {
+      res.status(404).json({ ok: false, error: 'Вакансия не найдена' });
+      return;
+    }
+
+    res.json({ ok: true });
   } catch (error) {
     res.status(500).json({
       ok: false,

@@ -512,3 +512,51 @@ export interface VacancyCleanupResult {
   /** Сколько задач очереди резюме удалено. */
   removedJobs: number;
 }
+
+/** Параметры запроса `GET /vacancies` — список найденных вакансий. */
+export interface VacancyListQuery {
+  /** Размер страницы, по умолчанию 50, максимум 200. */
+  limit?: number;
+  /** Курсор следующей страницы из предыдущего ответа. */
+  cursor?: string;
+  /** true — показывать вакансии со статусом «Отклонено»; по умолчанию скрыты. */
+  include_rejected?: boolean;
+  /** true — показывать просмотренные вакансии; по умолчанию скрыты. */
+  include_viewed?: boolean;
+}
+
+/** Элемент списка найденных вакансий — ответ `GET /vacancies`. */
+export interface VacancyListItem {
+  /** id вакансии на hh.ru. */
+  id: string;
+  name: string;
+  company: string | null;
+  /** Краткое описание из выдачи hh.ru; null — не удалось собрать. */
+  description: string | null;
+  /** Ссылка на карточку вакансии; null — не извлечена. */
+  url: string | null;
+  /** Решение по вакансии; null — не размечено. */
+  status: VacancyStatus | null;
+  /** Краткий ответ ИИ-фильтра; null — вакансия ещё не проверялась. */
+  aiReason: string | null;
+  /** Время последней фиксации парсером, ISO-8601 UTC. */
+  parsedAt: string;
+}
+
+/** Ответ `GET /vacancies` — страница списка, свежие сверху. */
+export interface VacancyListResult {
+  ok: true;
+  items: VacancyListItem[];
+  /** Всего вакансий с учётом фильтра (без учёта пагинации). */
+  total: number;
+  /** Курсор следующей страницы; null — данных больше нет. */
+  nextCursor: string | null;
+}
+
+/** Тело запроса `PATCH /vacancies/:id` — решение пользователя по вакансии. */
+export interface VacancyReviewInput {
+  /** Новый статус вакансии. */
+  status: VacancyStatus;
+  /** true — отметить вакансию просмотренной; по умолчанию true. */
+  viewed?: boolean;
+}

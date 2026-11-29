@@ -153,13 +153,14 @@ db/client.ts             — node:sqlite (DatabaseSync), PRAGMA, миграци�
 | GET | `/api/search-profiles` | Поисковые профили (фильтры для hh.ru) |
 | POST | `/api/search-profiles` | Создание профиля |
 | PATCH | `/api/search-profiles/:id` | Изменение профиля |
-| GET | `/api/vacancies` | Список вакансий с фильтрами и пагинацией |
+| GET | `/api/vacancies` | Список найденных вакансий, свежие сверху: `limit` (1..200) + `cursor`; `include_rejected` и `include_viewed` (по умолчанию отклонённые и просмотренные скрыты); ответ `{ ok, items, total, nextCursor }` |
 | POST | `/api/vacancies/search` | Постановка поиска вакансий в очередь: `resume_id`, `search_period` (7/3/1/0). Ответ `202 { jobId }` |
 | GET | `/api/jobs` | Список задач |
 | GET | `/api/jobs/:id` | Статус, прогресс и ошибка задачи |
 | POST | `/api/jobs/:id/cancel` | Отмена задачи, которая ещё не начиналась (`queued`); иначе `409` |
 | DELETE | `/api/jobs/:id` | Удаление незапущенной задачи (`queued`/`cancelled`); начатые и завершённые — `409` |
 | GET | `/api/vacancies/:id` | Детали вакансии |
+| PATCH | `/api/vacancies/:id` | Решение пользователя по вакансии: `{ status, viewed? }` |
 | GET | `/api/matches` | Шорт-лист: вакансия + скор + причины |
 | POST | `/api/matches/:id/decision` | Решение пользователя по паре |
 | GET | `/api/settings` / `PUT /api/settings` | Настройки (лимиты, пороги скоринга) |
