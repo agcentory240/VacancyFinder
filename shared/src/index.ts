@@ -452,6 +452,12 @@ export interface Job {
   searchPeriod: VacancySearchPeriod | null;
   /** Прогресс в процентах, 0..100. */
   progress: number;
+  /** Текущая поисковая фраза; null — ещё не задана. */
+  currentPhrase: string | null;
+  /** Всего страниц выдачи по текущей фразе; null — ещё не определено. */
+  totalPages: number | null;
+  /** Сколько страниц текущей фразы уже обработано. */
+  processedPages: number;
   /** Счётчики выполнения; null — ещё не заполнены. */
   stats: JobStats | null;
   /** Причина ошибки или отмены; null — нет. */

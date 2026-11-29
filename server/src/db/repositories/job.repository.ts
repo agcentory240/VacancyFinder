@@ -25,6 +25,12 @@ export interface Job {
   resumeId: number | null;
   searchPeriod: number | null;
   progress: number;
+  /** Текущая поисковая фраза; null — ещё не задана. */
+  currentPhrase: string | null;
+  /** Всего страниц выдачи по текущей фразе; null — ещё не определено. */
+  totalPages: number | null;
+  /** Сколько страниц уже обработано по текущей фразе. */
+  processedPages: number;
   stats: JobStats | null;
   errorMessage: string | null;
   createdAt: string;
@@ -39,6 +45,9 @@ interface JobRow {
   resume_id: number | null;
   search_period: number | null;
   progress: number;
+  current_phrase: string | null;
+  total_pages: number | null;
+  processed_pages: number;
   stats: string | null;
   error_message: string | null;
   created_at: string;
@@ -54,6 +63,9 @@ const JOB_COLUMNS = [
   'resume_id',
   'search_period',
   'progress',
+  'current_phrase',
+  'total_pages',
+  'processed_pages',
   'stats',
   'error_message',
   'created_at',
@@ -84,6 +96,9 @@ function toJob(row: JobRow): Job {
     resumeId: row.resume_id === null ? null : Number(row.resume_id),
     searchPeriod: row.search_period === null ? null : Number(row.search_period),
     progress: Number(row.progress),
+    currentPhrase: row.current_phrase,
+    totalPages: row.total_pages === null ? null : Number(row.total_pages),
+    processedPages: Number(row.processed_pages),
     stats: parseStats(row.stats),
     errorMessage: row.error_message,
     createdAt: row.created_at,
@@ -141,6 +156,55 @@ export function createJob(input: CreateJobInput): Job {
   }
 
   return created;
+}
+
+export interface UpdateJobProgressInput {
+  /** Поисковая фраза, которая обрабатывается сейчас. */
+  currentPhrase?: string | null;
+  /** Сколько всего страниц выдачи у текущей фразы; null — ещё не определено. */
+  totalPages?: number | null;
+  /** Сколько страниц текущей фразы уже обработано. */
+  processedPages?: number;
+  /** Общий прогресс задачи в процентах, 0..100. */
+  progress?: number;
+}
+
+/**
+ * Обновляет постраничный прогресс задачи. Парсер вызывает её после каждой
+ * обработанной страницы, чтобы панель видела текущую фразу и счётчики.
+ * Возвращает обновлённую задачу или null, если записи нет.
+ */
+export function updateJobProgress(id: number, input: UpdateJobProgressInput): Job | null {
+  const sets: string[] = [];
+  const params: Array<string | number | null> = [];
+
+  if (input.currentPhrase !== undefined) {
+    sets.push('current_phrase = ?');
+    params.push(input.currentPhrase);
+  }
+
+  if (input.totalPages !== undefined) {
+    sets.push('total_pages = ?');
+    params.push(input.totalPages);
+  }
+
+  if (input.processedPages !== undefined) {
+    sets.push('processed_pages = ?');
+    params.push(input.processedPages);
+  }
+
+  if (input.progress !== undefined) {
+    sets.push('progress = ?');
+    params.push(input.progress);
+  }
+
+  if (sets.length > 0) {
+    getDb()
+      .prepare(`UPDATE jobs SET ${sets.join(', ')} WHERE id = ?`)
+      .run(...params, id);
+  }
+
+  return getJobById(id);
 }
 
 /** Результат удаления задачи. */

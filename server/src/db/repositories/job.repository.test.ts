@@ -4,9 +4,8 @@ process.env.DB_PATH = ':memory:';
 
 const { migrate } = await import('../migrate.js');
 const { closeDb, getDb } = await import('../client.js');
-const { createJob, deleteJob, getJobById, hasActiveJob, listJobs } = await import(
-  './job.repository.js'
-);
+const { createJob, deleteJob, getJobById, hasActiveJob, listJobs, updateJobProgress } =
+  await import('./job.repository.js');
 const { createResume } = await import('./resume.repository.js');
 
 beforeAll(() => {
@@ -40,6 +39,9 @@ describe('job repository', () => {
       resumeId,
       searchPeriod: 7,
       progress: 0,
+      currentPhrase: null,
+      totalPages: null,
+      processedPages: 0,
       stats: null,
       errorMessage: null,
       startedAt: null,
@@ -59,6 +61,29 @@ describe('job repository', () => {
 
   it('returns null for a missing job', () => {
     expect(getJobById(999_999)).toBeNull();
+  });
+
+  it('updates parse progress for a phrase and pages', () => {
+    const job = createJob({ type: 'vacancy_search', resumeId: null, searchPeriod: 7 });
+
+    const updated = updateJobProgress(job.id, {
+      currentPhrase: 'backend разработчик',
+      totalPages: 20,
+      processedPages: 5,
+      progress: 25,
+    });
+
+    expect(updated).toMatchObject({
+      currentPhrase: 'backend разработчик',
+      totalPages: 20,
+      processedPages: 5,
+      progress: 25,
+    });
+    expect(getJobById(job.id)?.processedPages).toBe(5);
+  });
+
+  it('returns null when updating a missing job', () => {
+    expect(updateJobProgress(999_999, { processedPages: 1 })).toBeNull();
   });
 
   it('reports an active job while one is queued', () => {

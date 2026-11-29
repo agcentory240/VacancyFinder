@@ -540,9 +540,11 @@ PK — составной `(search_profile_id, vacancy_id)`.
 
 ### 2.8 `jobs` — очередь задач (реализовано)
 
-Миграция `server/src/db/migrations/0015_create_jobs.sql`. Задача описывает длительную
-операцию (сейчас — поиск вакансий по резюме). API ставит задачу в очередь и возвращает
-`jobId`; панель опрашивает статус (`polling`), а не держит HTTP-запрос.
+Миграции `server/src/db/migrations/0015_create_jobs.sql`,
+`server/src/db/migrations/0016_add_jobs_parse_progress.sql` (постраничный прогресс
+обхода поисковых фраз). Задача описывает длительную операцию (сейчас — поиск вакансий
+по резюме). API ставит задачу в очередь и возвращает `jobId`; панель опрашивает статус
+(`polling`), а не держит HTTP-запрос.
 
 | Колонка | Тип | Ограничения | Описание |
 | --- | --- | --- | --- |
@@ -552,6 +554,9 @@ PK — составной `(search_profile_id, vacancy_id)`.
 | `resume_id` | INTEGER | NULL, FK → `resume.id` ON DELETE CASCADE | Резюме, по которому идёт поиск |
 | `search_period` | INTEGER | NULL, CHECK IN (7, 3, 1, 0) | Период поиска (дни; 0 — всё время) |
 | `progress` | INTEGER | NOT NULL DEFAULT 0, CHECK 0..100 | Прогресс в процентах |
+| `current_phrase` | TEXT | NULL | Поисковая фраза, обрабатываемая сейчас |
+| `total_pages` | INTEGER | NULL | Всего страниц выдачи по текущей фразе |
+| `processed_pages` | INTEGER | NOT NULL DEFAULT 0 | Обработано страниц текущей фразы |
 | `stats` | TEXT (JSON) | NULL | `{ requests, pages, inserted, updated, skipped, errors }` |
 | `error_message` | TEXT | NULL | Причина ошибки/отмены |
 | `created_at` | TEXT | NOT NULL | ISO-8601 UTC |
@@ -569,7 +574,7 @@ API:
 | GET | `/jobs/:job_id` | Статус, прогресс, ошибка задачи |
 | DELETE | `/jobs/:job_id` | Удаление задачи, ответ `{ ok: true, removed }`; `running` → `409` |
 
-Элемент ответа: `{ id, type, status, resumeId, searchPeriod, progress, stats, errorMessage, createdAt, startedAt, finishedAt }`.
+Элемент ответа: `{ id, type, status, resumeId, searchPeriod, progress, currentPhrase, totalPages, processedPages, stats, errorMessage, createdAt, startedAt, finishedAt }`.
 Ошибки: `400` — неверное тело запроса; `404` — задача не найдена; `409` — задача выполняется.
 
 ### 2.9 `settings` — настройки приложения
