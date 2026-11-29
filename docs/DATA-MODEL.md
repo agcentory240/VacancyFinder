@@ -496,7 +496,7 @@ API очистки:
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
-| DELETE | `/vacancies/resume/:resume_id` | Удаляет JSON-файлы каталога `vacancies`, записи `vacancies` с этими `external_id` и все задачи очереди по резюме. Ответ `{ ok: true, removedFiles, removedVacancies, removedJobs }`. Если по резюме выполняется задача (`running`) — `409`, ничего не удаляется. |
+| DELETE | `/vacancies/resume/:resume_id` | Удаляет JSON-файлы каталога `vacancies`, записи `vacancies` с этими `id` и все задачи очереди по резюме. Ответ `{ ok: true, removedFiles, removedVacancies, removedJobs }`. Если по резюме выполняется задача (`running`) — `409`, ничего не удаляется. |
 
 ### 2.5 `search_profile_vacancies` — связь «профиль ↔ найденная вакансия»
 

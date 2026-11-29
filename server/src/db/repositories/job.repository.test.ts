@@ -8,10 +8,12 @@ const {
   cancelJob,
   createJob,
   deleteJob,
+  deleteJobsByResume,
   finishJob,
   getJobById,
   getNextQueuedJob,
   hasActiveJob,
+  hasRunningJobForResume,
   listJobs,
   startJob,
   updateJobProgress,
@@ -206,5 +208,31 @@ describe('job repository', () => {
     updateJobStats(job.id, { requests: 3, errors: 1 });
 
     expect(getJobById(job.id)?.stats).toEqual({ requests: 3, errors: 1 });
+  });
+
+  it('reports a running job for a resume', () => {
+    const resumeId = createResumeFixture();
+    const job = createJob({ type: 'vacancy_search', resumeId, searchPeriod: 7 });
+
+    expect(hasRunningJobForResume(resumeId)).toBe(false);
+
+    getDb().prepare("UPDATE jobs SET status = 'running' WHERE id = ?").run(job.id);
+
+    expect(hasRunningJobForResume(resumeId)).toBe(true);
+  });
+
+  it('deletes jobs by resume but keeps running ones', () => {
+    const resumeId = createResumeFixture();
+    const queued = createJob({ type: 'vacancy_search', resumeId, searchPeriod: 7 });
+    const cancelled = createJob({ type: 'vacancy_search', resumeId, searchPeriod: 1 });
+    const running = createJob({ type: 'vacancy_search', resumeId, searchPeriod: 0 });
+
+    getDb().prepare("UPDATE jobs SET status = 'cancelled' WHERE id = ?").run(cancelled.id);
+    getDb().prepare("UPDATE jobs SET status = 'running' WHERE id = ?").run(running.id);
+
+    expect(deleteJobsByResume(resumeId)).toBe(2);
+    expect(getJobById(queued.id)).toBeNull();
+    expect(getJobById(cancelled.id)).toBeNull();
+    expect(getJobById(running.id)?.status).toBe('running');
   });
 });

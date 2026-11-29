@@ -1,8 +1,9 @@
-// Роуты работы с вакансиями: постановка поиска вакансий в очередь.
+// Роуты работы с вакансиями: постановка поиска в очередь и очистка найденного.
 import { Router } from 'express';
 
 import { createJob, hasActiveJob } from '../../db/repositories/job.repository.js';
 import { getResumeById } from '../../db/repositories/resume.repository.js';
+import { cleanupResumeVacancies } from '../../services/vacancy-cleanup.service.js';
 
 export const vacanciesRouter = Router();
 
@@ -61,6 +62,49 @@ vacanciesRouter.post('/vacancies/search', (req, res) => {
     });
 
     res.status(202).json({ ok: true, jobId: job.id, status: job.status });
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+/**
+ * DELETE /vacancies/resume/:resume_id — очищает вакансии резюме:
+ * файлы артефактов, записи таблицы `vacancies` и задачи очереди по резюме.
+ * Пока по резюме выполняется парсинг (`running`) — `409`.
+ */
+vacanciesRouter.delete('/vacancies/resume/:resume_id', (req, res) => {
+  const resumeId = Number(req.params.resume_id);
+
+  if (!Number.isInteger(resumeId) || resumeId <= 0) {
+    res.status(400).json({ ok: false, error: 'Укажите корректный resume_id' });
+    return;
+  }
+
+  try {
+    if (!getResumeById(resumeId)) {
+      res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+      return;
+    }
+
+    const result = cleanupResumeVacancies(resumeId);
+
+    if (result.status === 'running') {
+      res.status(409).json({
+        ok: false,
+        error: 'Нельзя очистить вакансии, пока по этому резюме выполняется парсинг',
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      removedFiles: result.removedFiles,
+      removedVacancies: result.removedVacancies,
+      removedJobs: result.removedJobs,
+    });
   } catch (error) {
     res.status(500).json({
       ok: false,

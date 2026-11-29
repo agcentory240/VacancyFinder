@@ -143,6 +143,27 @@ export function hasRunningJob(): boolean {
   return row !== undefined;
 }
 
+/** true, если по резюме прямо сейчас выполняется задача (`running`). */
+export function hasRunningJobForResume(resumeId: number): boolean {
+  const row = getDb()
+    .prepare("SELECT id FROM jobs WHERE resume_id = ? AND status = 'running' LIMIT 1")
+    .get(resumeId);
+
+  return row !== undefined;
+}
+
+/**
+ * Удаляет все незапущенные и завершённые задачи резюме (`running` не трогает).
+ * Возвращает число удалённых строк.
+ */
+export function deleteJobsByResume(resumeId: number): number {
+  const result = getDb()
+    .prepare("DELETE FROM jobs WHERE resume_id = ? AND status <> 'running'")
+    .run(resumeId);
+
+  return Number(result.changes);
+}
+
 /** Первая задача в очереди (FIFO, старые сверху) или null, если очередь пуста. */
 export function getNextQueuedJob(): Job | null {
   const row = getDb()
