@@ -1,0 +1,287 @@
+import type { VacancyListItem, VacancyStatus } from '@shared';
+import { VACANCY_STATUSES } from '@shared';
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
+
+import { cn } from '@/lib/utils';
+import { formatDateTime } from '@/shared/lib/format-date';
+import { Button } from '@/shared/ui/button';
+import { Switch } from '@/shared/ui/switch';
+
+import { vacancyService } from '../api/vacancy.service';
+
+/** Размер страницы списка: совпадает с дефолтом сервера. */
+const PAGE_SIZE = 50;
+
+/** Подписи статусов вакансии из общего справочника. */
+const STATUS_LABELS = new Map<string, string>(
+  VACANCY_STATUSES.map((status) => [status.code, status.label]),
+);
+
+/** Визуальные стили бейджа статуса. */
+const STATUS_CLASSES: Record<VacancyStatus, string> = {
+  applied: 'bg-emerald-100 text-emerald-700',
+  wrong_profile: 'bg-amber-100 text-amber-700',
+  ignored: 'bg-muted text-muted-foreground',
+  rejected: 'bg-destructive/10 text-destructive',
+};
+
+export function VacancyList() {
+  const [includeRejected, setIncludeRejected] = useState(false);
+  const [includeViewed, setIncludeViewed] = useState(false);
+  const [items, setItems] = useState<VacancyListItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [isLoading, setLoading] = useState(true);
+  const [isLoadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  /** id вакансии, по которой выполняется сохранение решения. */
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const loadFirstPage = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const result = await vacancyService.listVacancies(PAGE_SIZE, null, {
+        includeRejected,
+        includeViewed,
+      });
+      setItems(result.items);
+      setTotal(result.total);
+      setNextCursor(result.nextCursor);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить список вакансий');
+    } finally {
+      setLoading(false);
+    }
+  }, [includeRejected, includeViewed]);
+
+  useEffect(() => {
+    void loadFirstPage();
+  }, [loadFirstPage]);
+
+  /**
+   * Сохраняет решение по вакансии. Вакансия всегда помечается просмотренной,
+   * поэтому при выключенном фильтре просмотренных исчезает из списка.
+   */
+  async function handleReview(vacancy: VacancyListItem, status: VacancyStatus): Promise<void> {
+    if (busyId !== null) {
+      return;
+    }
+
+    setBusyId(vacancy.id);
+
+    try {
+      await vacancyService.updateVacancy(vacancy.id, { status, viewed: true });
+
+      if (includeViewed) {
+        setItems((current) =>
+          current.map((item) => (item.id === vacancy.id ? { ...item, status } : item)),
+        );
+      } else {
+        setItems((current) => current.filter((item) => item.id !== vacancy.id));
+        setTotal((current) => Math.max(0, current - 1));
+      }
+
+      toast.success(
+        `Вакансия ${vacancy.id}: «${STATUS_LABELS.get(status) ?? status}»`,
+      );
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Не удалось сохранить решение');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleLoadMore(): Promise<void> {
+    if (!nextCursor || isLoadingMore) {
+      return;
+    }
+
+    setLoadingMore(true);
+    setLoadMoreError(null);
+
+    try {
+      const result = await vacancyService.listVacancies(PAGE_SIZE, nextCursor, {
+        includeRejected,
+        includeViewed,
+      });
+      setItems((current) => [...current, ...result.items]);
+      setTotal(result.total);
+      setNextCursor(result.nextCursor);
+    } catch (cause) {
+      setLoadMoreError(
+        cause instanceof Error ? cause.message : 'Не удалось загрузить следующую страницу',
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  return (
+    <section className="space-y-6 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight">Найденные вакансии</h1>
+          <p className="text-sm text-muted-foreground">
+            Вакансии, собранные парсером: свежие сверху.
+          </p>
+        </div>
+
+        <Button variant="outline" disabled={isLoading} onClick={() => void loadFirstPage()}>
+          Обновить
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs">
+        <div className="flex flex-wrap items-center gap-6">
+          <label
+            className="flex cursor-pointer items-center gap-3 text-sm font-medium"
+            htmlFor="vacancy-list-include-rejected"
+          >
+            <Switch
+              id="vacancy-list-include-rejected"
+              checked={includeRejected}
+              onCheckedChange={setIncludeRejected}
+            />
+            Показывать отклонённые
+          </label>
+
+          <label
+            className="flex cursor-pointer items-center gap-3 text-sm font-medium"
+            htmlFor="vacancy-list-include-viewed"
+          >
+            <Switch
+              id="vacancy-list-include-viewed"
+              checked={includeViewed}
+              onCheckedChange={setIncludeViewed}
+            />
+            Показывать просмотренные
+          </label>
+        </div>
+
+        <p className="text-sm text-muted-foreground">
+          Показано {items.length} из {total}
+        </p>
+      </div>
+
+      {isLoading && <p className="text-sm text-muted-foreground">Загрузка вакансий…</p>}
+
+      {error && (
+        <div className="space-y-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+          <p className="text-sm text-destructive">{error}</p>
+          <Button variant="outline" onClick={() => void loadFirstPage()}>
+            Повторить
+          </Button>
+        </div>
+      )}
+
+      {!isLoading && !error && items.length === 0 && (
+        <div className="rounded-xl border bg-card p-4 shadow-xs">
+          <p className="text-sm font-medium">Вакансий нет</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Запустите поиск вакансий — найденные вакансии появятся в этом списке. Отклонённые и
+            просмотренные вакансии скрыты, пока не включены соответствующие фильтры.
+          </p>
+        </div>
+      )}
+
+      {items.length > 0 && (
+        <div className="space-y-3">
+          {items.map((vacancy) => (
+            <article
+              key={vacancy.id}
+              className="space-y-3 rounded-xl border bg-card p-4 shadow-xs"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">{vacancy.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {vacancy.company ?? 'Компания не указана'} · ID {vacancy.id}
+                  </p>
+                </div>
+
+                {vacancy.status ? (
+                  <span
+                    className={cn(
+                      'rounded-full px-2.5 py-0.5 text-xs font-medium',
+                      STATUS_CLASSES[vacancy.status],
+                    )}
+                  >
+                    {STATUS_LABELS.get(vacancy.status) ?? vacancy.status}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                    Не размечено
+                  </span>
+                )}
+              </div>
+
+              {vacancy.description && (
+                <p className="line-clamp-3 whitespace-pre-line text-xs text-muted-foreground">
+                  {vacancy.description}
+                </p>
+              )}
+
+              <div className="space-y-1 text-xs text-muted-foreground">
+                <p>Ответ ИИ: {vacancy.aiReason ?? 'ещё не проверялась'}</p>
+                {vacancy.parsedAt && <p>Спарсена: {formatDateTime(vacancy.parsedAt)}</p>}
+              </div>
+
+              {vacancy.url && (
+                <a
+                  className="inline-block break-all text-sm font-medium text-primary underline-offset-4 hover:underline"
+                  href={vacancy.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {vacancy.url}
+                </a>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                {vacancy.status !== 'ignored' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-muted-foreground/30 bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                    disabled={busyId === vacancy.id}
+                    onClick={() => void handleReview(vacancy, 'ignored')}
+                  >
+                    Не учитывать
+                  </Button>
+                )}
+
+                {vacancy.status !== 'wrong_profile' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200 hover:text-amber-900"
+                    disabled={busyId === vacancy.id}
+                    onClick={() => void handleReview(vacancy, 'wrong_profile')}
+                  >
+                    Не тот профиль
+                  </Button>
+                )}
+              </div>
+            </article>
+          ))}
+
+          {loadMoreError && <p className="text-sm text-destructive">{loadMoreError}</p>}
+
+          {nextCursor && (
+            <Button
+              variant="outline"
+              disabled={isLoadingMore}
+              onClick={() => void handleLoadMore()}
+            >
+              {isLoadingMore ? 'Загрузка…' : 'Показать ещё'}
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

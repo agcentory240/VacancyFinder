@@ -3,6 +3,8 @@ import type {
   Job,
   JobCancelResult,
   VacancyCleanupResult,
+  VacancyListResult,
+  VacancyReviewInput,
   VacancySearchPeriod,
   VacancySearchStartResult,
 } from '@shared';
@@ -81,6 +83,48 @@ export const vacancyService = {
   /** Удаляет задачу, которая ещё не началась. */
   async deleteJob(jobId: number): Promise<void> {
     const response = await fetch(`${API_URL}/jobs/${jobId}`, { method: 'DELETE' });
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+  },
+
+  /** Читает страницу списка найденных вакансий (свежие сверху). */
+  async listVacancies(
+    limit: number,
+    cursor: string | null,
+    options: { includeRejected: boolean; includeViewed: boolean },
+  ): Promise<VacancyListResult> {
+    const params = new URLSearchParams({ limit: String(limit) });
+
+    if (cursor) {
+      params.set('cursor', cursor);
+    }
+
+    if (options.includeRejected) {
+      params.set('include_rejected', 'true');
+    }
+
+    if (options.includeViewed) {
+      params.set('include_viewed', 'true');
+    }
+
+    const response = await fetch(`${API_URL}/vacancies?${params.toString()}`);
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    return (await response.json()) as VacancyListResult;
+  },
+
+  /** Сохраняет решение пользователя по вакансии (статус и признак просмотра). */
+  async updateVacancy(vacancyId: string, input: VacancyReviewInput): Promise<void> {
+    const response = await fetch(`${API_URL}/vacancies/${encodeURIComponent(vacancyId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
 
     if (!response.ok) {
       throw new Error(await readErrorMessage(response));
