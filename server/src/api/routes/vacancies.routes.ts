@@ -54,6 +54,15 @@ function isSearchPeriod(value: unknown): value is SearchPeriod {
   return typeof value === 'number' && (SEARCH_PERIODS as readonly number[]).includes(value);
 }
 
+/** Разбирает булев query-параметр; отсутствие значения даёт `defaultValue`. */
+function readBoolean(value: unknown, defaultValue: boolean): boolean {
+  if (value === undefined || value === '') {
+    return defaultValue;
+  }
+
+  return value === 'true' || value === '1';
+}
+
 /**
  * POST /vacancies/search — ставит поиск вакансий в очередь и возвращает `jobId`.
  * Сама работа выполняется обработчиком задач; панель опрашивает `GET /jobs/:id`.
@@ -105,8 +114,10 @@ vacanciesRouter.post('/vacancies/search', (req, res) => {
 /**
  * GET /vacancies — страница списка найденных вакансий, свежие сверху.
  * Пагинация курсорная: `limit` (1..200, по умолчанию 50) + `cursor`.
- * `include_rejected=true` показывает вакансии со статусом «Отклонено»,
- * `include_viewed=true` — просмотренные; по умолчанию и те, и другие скрыты.
+ * Фильтры статусов комбинируются жёстким AND с фильтром просмотра:
+ * `include_rejected` (по умолчанию false), `include_ignored` (по умолчанию true),
+ * `include_wrong_profile` (по умолчанию false), `include_viewed` (по умолчанию false).
+ * Вакансии «Не размечено» и «Откликнулись» показываются всегда.
  */
 vacanciesRouter.get('/vacancies', (req, res) => {
   const rawLimit = req.query.limit;
@@ -128,14 +139,27 @@ vacanciesRouter.get('/vacancies', (req, res) => {
     return;
   }
 
-  const rawIncludeRejected = req.query.include_rejected;
-  const includeRejected = rawIncludeRejected === 'true' || rawIncludeRejected === '1';
+  const includeRejected = readBoolean(req.query.include_rejected, false);
+  const includeIgnored = readBoolean(req.query.include_ignored, true);
+  const includeWrongProfile = readBoolean(req.query.include_wrong_profile, false);
+  const includeViewed = readBoolean(req.query.include_viewed, false);
 
-  const rawIncludeViewed = req.query.include_viewed;
-  const includeViewed = rawIncludeViewed === 'true' || rawIncludeViewed === '1';
+  const extraStatuses: string[] = [];
+
+  if (includeRejected) {
+    extraStatuses.push('rejected');
+  }
+
+  if (includeIgnored) {
+    extraStatuses.push('ignored');
+  }
+
+  if (includeWrongProfile) {
+    extraStatuses.push('wrong_profile');
+  }
 
   try {
-    const page = listVacancies({ limit, cursor, includeRejected, includeViewed });
+    const page = listVacancies({ limit, cursor, extraStatuses, includeViewed });
 
     res.json({
       ok: true,

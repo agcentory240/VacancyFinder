@@ -61,8 +61,12 @@ export interface VacancyListParams {
   limit: number;
   /** Позиция, с которой продолжается выборка; null — с начала. */
   cursor: VacancyListCursor | null;
-  /** true — включать вакансии со статусом «Отклонено»; по умолчанию они скрыты. */
-  includeRejected: boolean;
+  /**
+   * Дополнительно показываемые статусы помимо «Не размечено» (`NULL`) и
+   * «Откликнулись» (`applied`), например `['ignored', 'wrong_profile']`.
+   * Статус, которого нет в списке, скрыт.
+   */
+  extraStatuses: readonly string[];
   /** true — включать просмотренные вакансии; по умолчанию они скрыты. */
   includeViewed: boolean;
 }
@@ -268,15 +272,16 @@ export function listVacanciesPendingAiFilter(
 
 /**
  * Возвращает все вакансии hh, которые ещё не просмотрены пользователем
- * (`viewed = 0`) и не проверены ИИ-фильтром (`ai_filtered = 0`).
- * Используется ручным запуском фильтрации из списка вакансий. Порядок — по id.
+ * (`viewed = 0`). Используется ручным запуском фильтрации из списка вакансий:
+ * `ai_filtered` намеренно не учитывается, чтобы можно было повторно прогнать
+ * уже проверенные вакансии. Порядок — по id.
  */
-export function listUnviewedVacanciesPendingAiFilter(): VacancyAiCandidate[] {
+export function listUnviewedVacancies(): VacancyAiCandidate[] {
   const rows = getDb()
     .prepare(
       `SELECT id, name, company, description, vacancy_full_text
        FROM vacancies
-       WHERE source = 'hh' AND viewed = 0 AND ai_filtered = 0
+       WHERE source = 'hh' AND viewed = 0
        ORDER BY id ASC`,
     )
     .all() as unknown as VacancyAiCandidateRow[];
@@ -334,8 +339,11 @@ export function applyVacancyAiVerdicts(verdicts: readonly VacancyAiVerdict[]): n
 /**
  * Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`),
  * курсорная пагинация. Запрашивает `limit + 1` строк, чтобы определить наличие
- * следующей страницы. Отклонённые и просмотренные вакансии скрыты, если
- * `includeRejected` / `includeViewed` не заданы.
+ * следующей страницы.
+ *
+ * Фильтр статусов работает как жёсткое AND с фильтром просмотра: вакансия видна,
+ * если её статус входит в набор видимых (`NULL`, `applied` + `extraStatuses`)
+ * И она проходит фильтр просмотренности.
  */
 export function listVacancies(params: VacancyListParams): VacancyListPage {
   const db = getDb();
@@ -344,9 +352,15 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
   const filters = ["source = 'hh'"];
   const filterValues: Array<string | number> = [];
 
-  if (!params.includeRejected) {
-    filters.push("(status IS NULL OR status <> 'rejected')");
-  }
+  const visibleStatuses = [
+    'applied',
+    ...params.extraStatuses.filter((status) => status !== 'applied'),
+  ];
+
+  filters.push(
+    `(status IS NULL OR status IN (${visibleStatuses.map(() => '?').join(', ')}))`,
+  );
+  filterValues.push(...visibleStatuses);
 
   if (!params.includeViewed) {
     filters.push('viewed = 0');

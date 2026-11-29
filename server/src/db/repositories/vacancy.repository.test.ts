@@ -7,7 +7,7 @@ const { closeDb, getDb } = await import('../client.js');
 const {
   applyVacancyAiVerdicts,
   deleteHhVacanciesByIds,
-  listUnviewedVacanciesPendingAiFilter,
+  listUnviewedVacancies,
   listVacancies,
   listVacanciesPendingAiFilter,
   updateVacancyReview,
@@ -266,6 +266,19 @@ describe('vacancy AI filter fields', () => {
 });
 
 describe('listVacancies', () => {
+  /** Дополнительные видимые статусы: все статусы, переключаемые фильтрами. */
+  const ALL_STATUSES = ['ignored', 'wrong_profile', 'rejected'] as const;
+
+  /** Вставляет вакансию со статусом и временем парсинга. */
+  function insertVacancyRow(id: string, status: string | null, parsedAt: string): void {
+    getDb()
+      .prepare(
+        `INSERT INTO vacancies (source, id, name, status, parsed_at)
+         VALUES ('hh', ?, ?, ?, ?)`,
+      )
+      .run(id, `Vacancy ${id}`, status, parsedAt);
+  }
+
   it('sorts by parsed_at desc and paginates by cursor', () => {
     const insert = getDb().prepare(
       `INSERT INTO vacancies
@@ -296,7 +309,7 @@ describe('listVacancies', () => {
     const first = listVacancies({
       limit: 2,
       cursor: null,
-      includeRejected: true,
+      extraStatuses: [...ALL_STATUSES],
       includeViewed: true,
     });
 
@@ -319,7 +332,7 @@ describe('listVacancies', () => {
     const second = listVacancies({
       limit: 2,
       cursor: first.nextCursor,
-      includeRejected: true,
+      extraStatuses: [...ALL_STATUSES],
       includeViewed: true,
     });
 
@@ -331,7 +344,7 @@ describe('listVacancies', () => {
     const page = listVacancies({
       limit: 200,
       cursor: null,
-      includeRejected: true,
+      extraStatuses: [...ALL_STATUSES],
       includeViewed: true,
     });
 
@@ -340,17 +353,17 @@ describe('listVacancies', () => {
     expect(page.total).toBe(page.items.length);
   });
 
-  it('hides rejected vacancies by default and reports total', () => {
+  it('hides rejected vacancies unless requested', () => {
     const withoutRejected = listVacancies({
       limit: 200,
       cursor: null,
-      includeRejected: false,
+      extraStatuses: ['ignored', 'wrong_profile'],
       includeViewed: true,
     });
     const withRejected = listVacancies({
       limit: 200,
       cursor: null,
-      includeRejected: true,
+      extraStatuses: [...ALL_STATUSES],
       includeViewed: true,
     });
 
@@ -360,19 +373,78 @@ describe('listVacancies', () => {
     expect(withoutRejected.total).toBe(withoutRejected.items.length);
   });
 
+  it('hides ignored vacancies when the toggle is off', () => {
+    insertVacancyRow('804', 'ignored', '2998-01-01T00:00:00.000Z');
+    insertVacancyRow('805', 'wrong_profile', '2998-02-01T00:00:00.000Z');
+
+    const withoutIgnored = listVacancies({
+      limit: 200,
+      cursor: null,
+      extraStatuses: ['wrong_profile', 'rejected'],
+      includeViewed: true,
+    });
+    const withIgnored = listVacancies({
+      limit: 200,
+      cursor: null,
+      extraStatuses: [...ALL_STATUSES],
+      includeViewed: true,
+    });
+
+    expect(withoutIgnored.items.some((item) => item.id === '804')).toBe(false);
+    expect(withIgnored.items.some((item) => item.id === '804')).toBe(true);
+  });
+
+  it('hides wrong_profile vacancies when the toggle is off', () => {
+    const withoutWrongProfile = listVacancies({
+      limit: 200,
+      cursor: null,
+      extraStatuses: ['ignored', 'rejected'],
+      includeViewed: true,
+    });
+    const withWrongProfile = listVacancies({
+      limit: 200,
+      cursor: null,
+      extraStatuses: [...ALL_STATUSES],
+      includeViewed: true,
+    });
+
+    expect(withoutWrongProfile.items.some((item) => item.id === '805')).toBe(false);
+    expect(withWrongProfile.items.some((item) => item.id === '805')).toBe(true);
+  });
+
+  it('combines status and viewed filters with AND', () => {
+    getDb().prepare("UPDATE vacancies SET viewed = 1 WHERE id = '804'").run();
+
+    const viewedIgnoredShown = listVacancies({
+      limit: 200,
+      cursor: null,
+      extraStatuses: ['ignored'],
+      includeViewed: true,
+    });
+    const viewedIgnoredHidden = listVacancies({
+      limit: 200,
+      cursor: null,
+      extraStatuses: ['ignored'],
+      includeViewed: false,
+    });
+
+    expect(viewedIgnoredShown.items.some((item) => item.id === '804')).toBe(true);
+    expect(viewedIgnoredHidden.items.some((item) => item.id === '804')).toBe(false);
+  });
+
   it('hides viewed vacancies by default', () => {
     getDb().prepare("UPDATE vacancies SET viewed = 1 WHERE id = '802'").run();
 
     const withoutViewed = listVacancies({
       limit: 200,
       cursor: null,
-      includeRejected: true,
+      extraStatuses: [...ALL_STATUSES],
       includeViewed: false,
     });
     const withViewed = listVacancies({
       limit: 200,
       cursor: null,
-      includeRejected: true,
+      extraStatuses: [...ALL_STATUSES],
       includeViewed: true,
     });
 
@@ -410,8 +482,8 @@ describe('updateVacancyReview', () => {
   });
 });
 
-describe('listUnviewedVacanciesPendingAiFilter', () => {
-  it('returns only unviewed hh vacancies not yet ai-filtered', () => {
+describe('listUnviewedVacancies', () => {
+  it('returns unviewed hh vacancies regardless of ai_filtered', () => {
     upsertHhVacancies([
       { id: '1201', url: null, name: 'Viewed', company: null, description: null },
       { id: '1202', url: null, name: 'Already filtered', company: null, description: null },
@@ -420,12 +492,12 @@ describe('listUnviewedVacanciesPendingAiFilter', () => {
     getDb().prepare("UPDATE vacancies SET viewed = 1 WHERE id = '1201'").run();
     getDb().prepare("UPDATE vacancies SET ai_filtered = 1 WHERE id = '1202'").run();
 
-    const pending = listUnviewedVacanciesPendingAiFilter();
+    const pending = listUnviewedVacancies();
     const ids = pending.map((item) => item.id);
 
-    expect(ids).toContain('1203');
     expect(ids).not.toContain('1201');
-    expect(ids).not.toContain('1202');
+    expect(ids).toContain('1202');
+    expect(ids).toContain('1203');
     expect(pending.find((item) => item.id === '1203')).toMatchObject({
       name: 'Pending',
       description: 'PHP',

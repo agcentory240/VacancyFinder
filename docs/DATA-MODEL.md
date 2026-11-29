@@ -520,14 +520,15 @@ API:
   `aiChecked` / `aiRejected` / `aiErrors` пишутся в `jobs.stats`.
 
 Ручной проход (`POST /api/vacancies/ai-filter`, задача `vacancy_ai_filter`) фильтрует все
-вакансии с `viewed = 0` и `ai_filtered = 0` по стоп-словам всех активных резюме; профили
-и стоп-слова передаются модели одним блоком, правила записи вердиктов те же.
+вакансии с `viewed = 0` по стоп-словам всех активных резюме; `ai_filtered` не учитывается,
+поэтому уже проверенные вакансии прогоняются повторно. Профили и стоп-слова передаются
+модели одним блоком, правила записи вердиктов те же.
 
 API списка и очистки:
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
-| GET | `/vacancies` | Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`). Параметры `limit` (1..200, по умолчанию 50), `cursor` (`<parsed_at>|<id>` из `nextCursor` предыдущего ответа), `include_rejected` (`true`/`1` — показывать вакансии со статусом `rejected`) и `include_viewed` (`true`/`1` — показывать просмотренные). По умолчанию отклонённые и просмотренные вакансии скрыты. Ответ `{ ok: true, items, total, nextCursor }`, где элемент — `{ id, name, company, description, url, status, aiReason, parsedAt }`, `total` — количество вакансий с учётом фильтров, `nextCursor = null` — данных больше нет. |
+| GET | `/vacancies` | Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`). Параметры `limit` (1..200, по умолчанию 50), `cursor` (`<parsed_at>|<id>` из `nextCursor` предыдущего ответа) и фильтры статусов: `include_rejected` (по умолчанию `false`), `include_ignored` (по умолчанию `true`), `include_wrong_profile` (по умолчанию `false`), `include_viewed` (по умолчанию `false`; `true`/`1`). Фильтры комбинируются жёстким AND: вакансия видна, если её статус разрешён переключателем И она проходит фильтр просмотренности; вакансии с `status = NULL` и `applied` показываются всегда. Ответ `{ ok: true, items, total, nextCursor }`, где элемент — `{ id, name, company, description, url, status, aiReason, parsedAt }`, `total` — количество вакансий с учётом фильтров, `nextCursor = null` — данных больше нет. |
 | PATCH | `/vacancies/:vacancy_id` | Сохраняет решение пользователя по вакансии. Тело `{ status, viewed? }`, где `status` — `applied` / `wrong_profile` / `ignored` / `rejected`, `viewed` по умолчанию `true`. Ответ `{ ok: true }`; неизвестная вакансия — `404`. |
 | DELETE | `/vacancies/resume/:resume_id` | Удаляет JSON-файлы каталога `vacancies`, записи `vacancies` с этими `id` и все задачи очереди по резюме. Ответ `{ ok: true, removedFiles, removedVacancies, removedJobs }`. Если по резюме выполняется задача (`running`) — `409`, ничего не удаляется. |
 
@@ -574,14 +575,16 @@ PK — составной `(search_profile_id, vacancy_id)`.
 
 Миграции `server/src/db/migrations/0015_create_jobs.sql`,
 `server/src/db/migrations/0016_add_jobs_parse_progress.sql` (постраничный прогресс
-обхода поисковых фраз). Задача описывает длительную операцию (сейчас — поиск вакансий
-по резюме). API ставит задачу в очередь и возвращает `jobId`; панель опрашивает статус
-(`polling`), а не держит HTTP-запрос.
+обхода поисковых фраз), `server/src/db/migrations/0022_extend_jobs_type_ai_filter.sql`
+(пересоздание таблицы с типом `vacancy_ai_filter`). Задача описывает длительную операцию
+(поиск вакансий по резюме или ручную ИИ-фильтрацию непросмотренных вакансий). API ставит
+задачу в очередь и возвращает `jobId`; панель опрашивает статус (`polling`), а не держит
+HTTP-запрос.
 
 | Колонка | Тип | Ограничения | Описание |
 | --- | --- | --- | --- |
 | `id` | INTEGER | PK AUTOINCREMENT | |
-| `type` | TEXT | NOT NULL, CHECK IN (`vacancy_search`) | Тип задачи |
+| `type` | TEXT | NOT NULL, CHECK IN (`vacancy_search`, `vacancy_ai_filter`) | Тип задачи |
 | `status` | TEXT | NOT NULL DEFAULT `queued`, CHECK IN (`queued`, `running`, `succeeded`, `partial`, `failed`, `cancelled`) | Статус задачи |
 | `resume_id` | INTEGER | NULL, FK → `resume.id` ON DELETE CASCADE | Резюме, по которому идёт поиск |
 | `search_period` | INTEGER | NULL, CHECK IN (7, 3, 1, 0) | Период поиска (дни; 0 — всё время) |

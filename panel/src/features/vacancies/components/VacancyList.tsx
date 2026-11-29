@@ -46,6 +46,8 @@ const JOB_STATUS_LABELS: Record<JobStatus, string> = {
 
 export function VacancyList() {
   const [includeRejected, setIncludeRejected] = useState(false);
+  const [includeIgnored, setIncludeIgnored] = useState(true);
+  const [includeWrongProfile, setIncludeWrongProfile] = useState(false);
   const [includeViewed, setIncludeViewed] = useState(false);
   const [items, setItems] = useState<VacancyListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -70,6 +72,8 @@ export function VacancyList() {
     try {
       const result = await vacancyService.listVacancies(PAGE_SIZE, null, {
         includeRejected,
+        includeIgnored,
+        includeWrongProfile,
         includeViewed,
       });
       setItems(result.items);
@@ -80,7 +84,7 @@ export function VacancyList() {
     } finally {
       setLoading(false);
     }
-  }, [includeRejected, includeViewed]);
+  }, [includeRejected, includeIgnored, includeWrongProfile, includeViewed]);
 
   useEffect(() => {
     void loadFirstPage();
@@ -154,9 +158,24 @@ export function VacancyList() {
     }
   }
 
+  /** Виден ли статус при текущем наборе переключателей фильтра. */
+  function isStatusVisible(status: VacancyStatus): boolean {
+    switch (status) {
+      case 'applied':
+        return true;
+      case 'ignored':
+        return includeIgnored;
+      case 'wrong_profile':
+        return includeWrongProfile;
+      case 'rejected':
+        return includeRejected;
+    }
+  }
+
   /**
    * Сохраняет решение по вакансии. Вакансия всегда помечается просмотренной,
-   * поэтому при выключенном фильтре просмотренных исчезает из списка.
+   * поэтому после решения остаётся в списке, только если включён показ
+   * просмотренных и новый статус разрешён текущими переключателями.
    */
   async function handleReview(vacancy: VacancyListItem, status: VacancyStatus): Promise<void> {
     if (busyId !== null) {
@@ -168,7 +187,7 @@ export function VacancyList() {
     try {
       await vacancyService.updateVacancy(vacancy.id, { status, viewed: true });
 
-      if (includeViewed) {
+      if (includeViewed && isStatusVisible(status)) {
         setItems((current) =>
           current.map((item) => (item.id === vacancy.id ? { ...item, status } : item)),
         );
@@ -177,9 +196,7 @@ export function VacancyList() {
         setTotal((current) => Math.max(0, current - 1));
       }
 
-      toast.success(
-        `Вакансия ${vacancy.id}: «${STATUS_LABELS.get(status) ?? status}»`,
-      );
+      toast.success(`Вакансия ${vacancy.id}: «${STATUS_LABELS.get(status) ?? status}»`);
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Не удалось сохранить решение');
     } finally {
@@ -198,6 +215,8 @@ export function VacancyList() {
     try {
       const result = await vacancyService.listVacancies(PAGE_SIZE, nextCursor, {
         includeRejected,
+        includeIgnored,
+        includeWrongProfile,
         includeViewed,
       });
       setItems((current) => [...current, ...result.items]);
@@ -253,6 +272,30 @@ export function VacancyList() {
 
           <label
             className="flex cursor-pointer items-center gap-3 text-sm font-medium"
+            htmlFor="vacancy-list-include-ignored"
+          >
+            <Switch
+              id="vacancy-list-include-ignored"
+              checked={includeIgnored}
+              onCheckedChange={setIncludeIgnored}
+            />
+            Показывать игнорируемые
+          </label>
+
+          <label
+            className="flex cursor-pointer items-center gap-3 text-sm font-medium"
+            htmlFor="vacancy-list-include-wrong-profile"
+          >
+            <Switch
+              id="vacancy-list-include-wrong-profile"
+              checked={includeWrongProfile}
+              onCheckedChange={setIncludeWrongProfile}
+            />
+            Показывать с неподходящим профилем
+          </label>
+
+          <label
+            className="flex cursor-pointer items-center gap-3 text-sm font-medium"
             htmlFor="vacancy-list-include-viewed"
           >
             <Switch
@@ -295,8 +338,9 @@ export function VacancyList() {
         <div className="rounded-xl border bg-card p-4 shadow-xs">
           <p className="text-sm font-medium">Вакансий нет</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Запустите поиск вакансий — найденные вакансии появятся в этом списке. Отклонённые и
-            просмотренные вакансии скрыты, пока не включены соответствующие фильтры.
+            Запустите поиск вакансий — найденные вакансии появятся в этом списке. Отклонённые,
+            вакансии с неподходящим профилем и просмотренные скрыты, пока не включены
+            соответствующие фильтры.
           </p>
         </div>
       )}

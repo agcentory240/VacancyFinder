@@ -10,7 +10,7 @@ import { getResumeById, listResumes } from '../db/repositories/resume.repository
 import { listResumeStopWords } from '../db/repositories/resume-stop-word.repository.js';
 import {
   applyVacancyAiVerdicts,
-  listUnviewedVacanciesPendingAiFilter,
+  listUnviewedVacancies,
   listVacanciesPendingAiFilter,
   type VacancyAiCandidate,
   type VacancyAiVerdict,
@@ -328,7 +328,8 @@ function formatProfiles(profiles: ResumeFilterProfile[]): string {
 
 /**
  * Ручной проход из списка вакансий: фильтрует ВСЕ непросмотренные вакансии
- * (`viewed = 0`, `ai_filtered = 0`) по стоп-словам активных резюме.
+ * (`viewed = 0`) по стоп-словам активных резюме. `ai_filtered` не учитывается:
+ * уже проверенные вакансии прогоняются повторно.
  * Профили и стоп-слова всех активных резюме передаются модели одним блоком:
  * вакансия отклоняется, если не подходит ни одному резюме или содержит
  * стоп-слово соответствующего направления.
@@ -348,7 +349,7 @@ export async function filterUnviewedVacanciesByStopWords(params: {
     };
   }
 
-  const candidates = listUnviewedVacanciesPendingAiFilter();
+  const candidates = listUnviewedVacancies();
 
   if (candidates.length === 0) {
     return { checked: 0, rejected: 0, batches: 0, skippedReason: 'Нет непросмотренных вакансий' };

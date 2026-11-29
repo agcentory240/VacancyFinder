@@ -108,7 +108,7 @@ db/client.ts             — node:sqlite (DatabaseSync), PRAGMA, миграци�
 1. `POST /api/vacancies/ai-filter` создаёт задачу `vacancy_ai_filter` (`queued`) и возвращает
    `202 { jobId }`; при активной задаче — `409`.
 2. Очередь запускает задачу: сервис берёт все непросмотренные вакансии
-   (`viewed = 0`, `ai_filtered = 0`) и стоп-слова всех активных резюме.
+   (`viewed = 0`, без учёта `ai_filtered`) и стоп-слова всех активных резюме.
 3. Вакансии пачками по 50 отправляются в DeepSeek; модель решает, подходит ли вакансия
    хотя бы одному резюме.
 4. Вердикты сохраняются как при автопроходе: `ai_filtered = 1`, `ai_reason_first`;
@@ -165,9 +165,9 @@ db/client.ts             — node:sqlite (DatabaseSync), PRAGMA, миграци�
 | GET | `/api/search-profiles` | Поисковые профили (фильтры для hh.ru) |
 | POST | `/api/search-profiles` | Создание профиля |
 | PATCH | `/api/search-profiles/:id` | Изменение профиля |
-| GET | `/api/vacancies` | Список найденных вакансий, свежие сверху: `limit` (1..200) + `cursor`; `include_rejected` и `include_viewed` (по умолчанию отклонённые и просмотренные скрыты); ответ `{ ok, items, total, nextCursor }` |
+| GET | `/api/vacancies` | Список найденных вакансий, свежие сверху: `limit` (1..200) + `cursor`; фильтры статусов `include_rejected` (false), `include_ignored` (true), `include_wrong_profile` (false), `include_viewed` (false), комбинируются жёстким AND с фильтром просмотра; ответ `{ ok, items, total, nextCursor }` |
 | POST | `/api/vacancies/search` | Постановка поиска вакансий в очередь: `resume_id`, `search_period` (7/3/1/0). Ответ `202 { jobId }` |
-| POST | `/api/vacancies/ai-filter` | Постановка в очередь ИИ-фильтрации по стоп-словам для всех непросмотренных вакансий (`viewed = 0`, `ai_filtered = 0`). Ответ `202 { jobId }`; при активной задаче — `409` |
+| POST | `/api/vacancies/ai-filter` | Постановка в очередь ИИ-фильтрации по стоп-словам для всех непросмотренных вакансий (`viewed = 0`); `ai_filtered` не учитывается. Ответ `202 { jobId }`; при активной задаче — `409` |
 | GET | `/api/jobs` | Список задач |
 | GET | `/api/jobs/:id` | Статус, прогресс и ошибка задачи |
 | POST | `/api/jobs/:id/cancel` | Отмена задачи, которая ещё не начиналась (`queued`); иначе `409` |
