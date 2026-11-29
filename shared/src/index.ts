@@ -413,3 +413,21 @@ export interface BrowserProfileCloseResult {
   /** true, если открытый браузер был и его закрыли. */
   closed: boolean;
 }
+
+/** Период поиска вакансий: 7/3/1 — число дней, 0 — за всё время. */
+export type VacancySearchPeriod = 7 | 3 | 1 | 0;
+
+/** Тело запроса `POST /vacancies/search` — запуск поиска вакансий по резюме. */
+export interface VacancySearchStartInput {
+  /** ID резюме, по которому выполняется поиск. */
+  resume_id: number;
+  /** Период поиска вакансий. */
+  search_period: VacancySearchPeriod;
+}
+
+/** Ответ `POST /vacancies/search` — поиск принят в обработку (заглушка). */
+export interface VacancySearchStartResult {
+  ok: true;
+  resume_id: number;
+  search_period: VacancySearchPeriod;
+}

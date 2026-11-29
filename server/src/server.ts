@@ -10,6 +10,7 @@ import { resumeSearchPhrasesRouter } from './api/routes/resume-search-phrases.ro
 import { resumeSkillsRouter } from './api/routes/resume-skills.routes.js';
 import { resumeStopWordsRouter } from './api/routes/resume-stop-words.routes.js';
 import { resumesRouter } from './api/routes/resumes.routes.js';
+import { vacanciesRouter } from './api/routes/vacancies.routes.js';
 import { migrate } from './db/migrate.js';
 
 const PORT = 4999;
@@ -45,6 +46,7 @@ app.use(resumeSkillsRouter);
 app.use(resumeSearchPhrasesRouter);
 app.use(resumeStopWordsRouter);
 app.use(hhBrowserRouter);
+app.use(vacanciesRouter);
 
 const applied = migrate();
 

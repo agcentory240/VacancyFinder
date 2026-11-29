@@ -155,6 +155,7 @@ db/client.ts             — better-sqlite3, PRAGMA, миграции
 | GET | `/api/parse/runs` | История прогонов |
 | GET | `/api/parse/runs/:id` | Детали прогона |
 | GET | `/api/vacancies` | Список вакансий с фильтрами и пагинацией |
+| POST | `/api/vacancies/search` | Запуск поиска вакансий по резюме: `resume_id`, `search_period` (7/3/1/0) |
 | GET | `/api/vacancies/:id` | Детали вакансии |
 | GET | `/api/matches` | Шорт-лист: вакансия + скор + причины |
 | POST | `/api/matches/:id/decision` | Решение пользователя по паре |
