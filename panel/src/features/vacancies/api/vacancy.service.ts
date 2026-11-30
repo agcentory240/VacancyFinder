@@ -10,6 +10,7 @@ import type {
   VacancyReviewInput,
   VacancySearchPeriod,
   VacancySearchStartResult,
+  VacancyStatus,
 } from '@shared';
 
 import { API_URL } from '@/lib/config';
@@ -125,6 +126,7 @@ export const vacancyService = {
    * null — без фильтра по скору.
    * `includeRejected` false — исключает отклонённые вакансии; true — без фильтра.
    * `unmarkedOnly` true — только вакансии без статуса.
+   * `status` — только вакансии с этим статусом; null — без фильтра по статусу.
    */
   async listVacancies(
     limit: number,
@@ -133,6 +135,7 @@ export const vacancyService = {
     minScore: number | null = null,
     includeRejected = true,
     unmarkedOnly = false,
+    status: VacancyStatus | null = null,
   ): Promise<VacancyListResult> {
     const params = new URLSearchParams({ limit: String(limit) });
 
@@ -154,6 +157,10 @@ export const vacancyService = {
 
     if (unmarkedOnly) {
       params.set('unmarked_only', 'true');
+    }
+
+    if (status !== null) {
+      params.set('status', status);
     }
 
     const response = await fetch(`${API_URL}/vacancies?${params.toString()}`);

@@ -474,7 +474,8 @@ API:
 `server/src/db/migrations/0019_extend_vacancy_status_rejected.sql`,
 `server/src/db/migrations/0020_add_vacancy_ai_filter.sql`,
 `server/src/db/migrations/0021_add_vacancy_parsed_at.sql`,
-`server/src/db/migrations/0023_add_vacancy_ai_analysis.sql`.
+`server/src/db/migrations/0023_add_vacancy_ai_analysis.sql`,
+`server/src/db/migrations/0025_add_vacancy_response_text.sql`.
 
 | Колонка | Тип | Описание |
 | --- | --- | --- |
@@ -487,6 +488,7 @@ API:
 | `url` | TEXT | Абсолютный URL карточки вакансии hh.ru; NULL — ссылку извлечь не удалось |
 | `viewed` | INTEGER NOT NULL DEFAULT 0 | 0/1 — вакансия просмотрена пользователем |
 | `status` | TEXT | Решение пользователя: `applied` («Откликнулись»), `wrong_profile` («Не тот профиль»), `ignored` («Не учитываем»), `rejected` («Отклонено»); NULL — не размечено |
+| `response_text` | TEXT NOT NULL DEFAULT `''` | Текст отклика по вакансии; пустая строка — отклик не составлен. При пометке «откликнувшимся» без отклика записывается `Помечен откликнувшимся без отклика` |
 | `ai_filtered` | INTEGER NOT NULL DEFAULT 0 | 0/1 — вакансия уже проверена ИИ-фильтром по стоп-словам (повторно не проверяется) |
 | `ai_reason_first` | TEXT | Очень краткая причина вердикта ИИ; NULL — ещё не проверялась |
 | `ai_score` | INTEGER | Процент соответствия из детального анализа, 0..100; NULL — анализ не выполнялся |
@@ -549,8 +551,8 @@ API списка и очистки:
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
-| GET | `/vacancies` | Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`). Параметры `limit` (1..200, по умолчанию 50), `cursor` (`<parsed_at>|<id>` из `nextCursor` предыдущего ответа), необязательные `resume_id` — ограничивает выборку вакансиями указанного резюме (связь через JSON-артефакты профиля) — `min_score` (0..100) — только вакансии с `ai_score` не ниже значения (вакансии без оценки отбрасываются) — `include_rejected` (`true` по умолчанию; `false` — исключить вакансии со статусом `rejected`) — и `unmarked_only` (`false` по умолчанию; `true` — только вакансии без статуса). Фильтров по просмотру нет. Ответ `{ ok: true, items, total, nextCursor }`, где элемент — `{ id, name, company, description, url, status, aiReason, aiScore, aiAnalysis, parsedAt }`, `total` — количество вакансий с учётом фильтров, `nextCursor = null` — данных больше нет. Ошибки: `400` — неверные `limit`/`cursor`/`resume_id`/`min_score`/`include_rejected`/`unmarked_only`; `404` — резюме не найдено. |
-| PATCH | `/vacancies/:vacancy_id` | Сохраняет решение пользователя по вакансии. Тело `{ status, viewed? }`, где `status` — `applied` / `wrong_profile` / `ignored` / `rejected`, `viewed` по умолчанию `true`. Ответ `{ ok: true }`; неизвестная вакансия — `404`. |
+| GET | `/vacancies` | Страница списка найденных вакансий: свежие сверху (`parsed_at DESC, id DESC`). Параметры `limit` (1..200, по умолчанию 50), `cursor` (`<parsed_at>|<id>` из `nextCursor` предыдущего ответа), необязательные `resume_id` — ограничивает выборку вакансиями указанного резюме (связь через JSON-артефакты профиля) — `min_score` (0..100) — только вакансии с `ai_score` не ниже значения (вакансии без оценки отбрасываются) — `include_rejected` (`true` по умолчанию; `false` — исключить вакансии со статусом `rejected`) — `unmarked_only` (`false` по умолчанию; `true` — только вакансии без статуса) — `status` (`applied`/`wrong_profile`/`ignored`/`rejected`) — только вакансии с этим статусом. Фильтров по просмотру нет. Ответ `{ ok: true, items, total, nextCursor }`, где элемент — `{ id, name, company, description, url, status, responseText, aiReason, aiScore, aiAnalysis, parsedAt }`, `total` — количество вакансий с учётом фильтров, `nextCursor = null` — данных больше нет. Ошибки: `400` — неверные `limit`/`cursor`/`resume_id`/`min_score`/`include_rejected`/`unmarked_only`/`status`; `404` — резюме не найдено. |
+| PATCH | `/vacancies/:vacancy_id` | Сохраняет решение пользователя по вакансии. Тело `{ status, viewed?, response_text? }`, где `status` — `applied` / `wrong_profile` / `ignored` / `rejected`, `viewed` по умолчанию `true`, `response_text` — новый текст отклика (не передан — текст не меняется, строка — обязана быть строкой). Ответ `{ ok: true }`; неизвестная вакансия — `404`; `response_text` не строка — `400`. |
 | DELETE | `/vacancies/:vacancy_id` | Удаляет одну вакансию: JSON-артефакты `resume/<resume_id>/vacancies/hh.ru/<id>.json` во всех профилях резюме и запись таблицы `vacancies`. Ответ `{ ok: true, removedFiles, removedVacancies }`. |
 | DELETE | `/vacancies/resume/:resume_id` | Удаляет JSON-файлы каталога `vacancies`, записи `vacancies` с этими `id` и все задачи очереди по резюме. Ответ `{ ok: true, removedFiles, removedVacancies, removedJobs }`. Если по резюме выполняется задача (`running`) — `409`, ничего не удаляется. |
 

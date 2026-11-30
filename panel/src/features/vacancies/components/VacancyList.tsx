@@ -56,9 +56,13 @@ function scoreClass(score: number): string {
   return 'bg-destructive/10 text-destructive';
 }
 
-/** Свойства списка: `suitableOnly` — только подходящие вакансии (жёлтый/зелёный скор). */
+/**
+ * Свойства списка: `suitableOnly` — только подходящие вакансии (жёлтый/зелёный скор),
+ * `appliedOnly` — только вакансии со статусом `applied` («Откликнулись»).
+ */
 interface VacancyListProps {
   suitableOnly?: boolean;
+  appliedOnly?: boolean;
 }
 
 /** Финальные статусы задачи: опрос можно прекращать. */
@@ -79,17 +83,19 @@ const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   cancelled: 'отменена',
 };
 
-export function VacancyList({ suitableOnly = false }: VacancyListProps) {
+export function VacancyList({ suitableOnly = false, appliedOnly = false }: VacancyListProps) {
   /** Минимальный скор выборки; null — без фильтра по скору. */
   const minScore = suitableOnly ? VACANCY_SUITABLE_MIN_SCORE : null;
   /** Показывать отклонённые вакансии; по умолчанию выключено. */
   const [showRejected, setShowRejected] = useState(false);
   /** Показывать только неразмеченные вакансии; по умолчанию включено. */
   const [onlyUnmarked, setOnlyUnmarked] = useState(true);
-  /** В списке подходящих отклонённые не скрываются. */
-  const includeRejected = suitableOnly || showRejected;
+  /** В списках подходящих и откликов отклонённые не скрываются. */
+  const includeRejected = suitableOnly || appliedOnly || showRejected;
   /** Фильтр по неразмеченным применяется только в списке подходящих. */
   const unmarkedOnly = suitableOnly && onlyUnmarked;
+  /** Фильтр по статусу: в списке откликов — только `applied`. */
+  const statusFilter: VacancyStatus | null = appliedOnly ? 'applied' : null;
   /** id выбранного резюме для фильтра списка; 'all' — все вакансии. */
   const [selectedResumeId, setSelectedResumeId] = useState('all');
   const [items, setItems] = useState<VacancyListItem[]>([]);
@@ -136,6 +142,7 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
         minScore,
         includeRejected,
         unmarkedOnly,
+        statusFilter,
       );
       setItems(result.items);
       setTotal(result.total);
@@ -145,7 +152,7 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
     } finally {
       setLoading(false);
     }
-  }, [listResumeId, minScore, includeRejected, unmarkedOnly]);
+  }, [listResumeId, minScore, includeRejected, unmarkedOnly, statusFilter]);
 
   useEffect(() => {
     void loadFirstPage();
@@ -300,8 +307,13 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
   /**
    * Сохраняет решение по вакансии. Вакансия помечается просмотренной;
    * при фильтре «только неразмеченные» размеченная вакансия исчезает из списка.
+   * Если передан `responseText`, он сохраняется как текст отклика.
    */
-  async function handleReview(vacancy: VacancyListItem, status: VacancyStatus): Promise<void> {
+  async function handleReview(
+    vacancy: VacancyListItem,
+    status: VacancyStatus,
+    responseText?: string,
+  ): Promise<void> {
     if (busyId !== null) {
       return;
     }
@@ -309,14 +321,22 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
     setBusyId(vacancy.id);
 
     try {
-      await vacancyService.updateVacancy(vacancy.id, { status, viewed: true });
+      await vacancyService.updateVacancy(vacancy.id, {
+        status,
+        viewed: true,
+        ...(responseText === undefined ? {} : { response_text: responseText }),
+      });
 
-      if (unmarkedOnly) {
+      if (unmarkedOnly || (appliedOnly && status !== 'applied')) {
         setItems((current) => current.filter((item) => item.id !== vacancy.id));
         setTotal((current) => Math.max(0, current - 1));
       } else {
         setItems((current) =>
-          current.map((item) => (item.id === vacancy.id ? { ...item, status } : item)),
+          current.map((item) =>
+            item.id === vacancy.id
+              ? { ...item, status, responseText: responseText ?? item.responseText }
+              : item,
+          ),
         );
       }
 
@@ -369,6 +389,7 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
         minScore,
         includeRejected,
         unmarkedOnly,
+        statusFilter,
       );
       setItems((current) => [...current, ...result.items]);
       setTotal(result.total);
@@ -387,12 +408,18 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight">
-            {suitableOnly ? 'Подходящие найденные вакансии' : 'Все найденные вакансии'}
+            {appliedOnly
+              ? 'Я откликнулся на эти вакансии'
+              : suitableOnly
+                ? 'Подходящие найденные вакансии'
+                : 'Все найденные вакансии'}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {suitableOnly
-              ? `Вакансии с процентом соответствия ${VACANCY_SUITABLE_MIN_SCORE}% и выше: свежие сверху. При выборе резюме показываются только его вакансии.`
-              : 'Вакансии, собранные парсером: свежие сверху. При выборе резюме показываются только его вакансии.'}
+            {appliedOnly
+              ? 'Вакансии со статусом «Откликнулись»: свежие сверху. При выборе резюме показываются только его вакансии.'
+              : suitableOnly
+                ? `Вакансии с процентом соответствия ${VACANCY_SUITABLE_MIN_SCORE}% и выше: свежие сверху. При выборе резюме показываются только его вакансии.`
+                : 'Вакансии, собранные парсером: свежие сверху. При выборе резюме показываются только его вакансии.'}
           </p>
         </div>
 
@@ -465,9 +492,11 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs">
         <p className="text-sm text-muted-foreground">
           {selectedResumeId === 'all'
-            ? suitableOnly
-              ? 'Показаны все подходящие вакансии'
-              : 'Показаны все вакансии'
+            ? appliedOnly
+              ? 'Показаны все отклики'
+              : suitableOnly
+                ? 'Показаны все подходящие вакансии'
+                : 'Показаны все вакансии'
             : 'Показаны вакансии выбранного резюме'}
         </p>
 
@@ -508,11 +537,13 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
         <div className="rounded-xl border bg-card p-4 shadow-xs">
           <p className="text-sm font-medium">Вакансий нет</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {selectedResumeId === 'all'
-              ? suitableOnly
-                ? `Подходящих вакансий нет. Запустите детальный анализ вакансий — вакансии со скором ${VACANCY_SUITABLE_MIN_SCORE}% и выше появятся в этом списке.`
-                : 'Запустите поиск вакансий — все найденные вакансии появятся в этом списке.'
-              : 'По выбранному резюме вакансии не найдены. Запустите поиск или выберите другое резюме.'}
+            {appliedOnly
+              ? 'Откликов нет. Отметьте вакансию кнопкой «Пометить откликнувшимся» в списке вакансий — она появится здесь.'
+              : selectedResumeId === 'all'
+                ? suitableOnly
+                  ? `Подходящих вакансий нет. Запустите детальный анализ вакансий — вакансии со скором ${VACANCY_SUITABLE_MIN_SCORE}% и выше появятся в этом списке.`
+                  : 'Запустите поиск вакансий — все найденные вакансии появятся в этом списке.'
+                : 'По выбранному резюме вакансии не найдены. Запустите поиск или выберите другое резюме.'}
           </p>
         </div>
       )}
@@ -567,6 +598,15 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
                 </p>
               )}
 
+              {vacancy.responseText && (
+                <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-xs">
+                  <p className="font-medium">Текст отклика:</p>
+                  <p className="whitespace-pre-line text-muted-foreground">
+                    {vacancy.responseText}
+                  </p>
+                </div>
+              )}
+
               <div className="space-y-1 text-xs text-muted-foreground">
                 <p>Ответ ИИ: {vacancy.aiReason ?? 'ещё не проверялась'}</p>
                 <p className="whitespace-pre-line">
@@ -587,6 +627,27 @@ export function VacancyList({ suitableOnly = false }: VacancyListProps) {
               )}
 
               <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-emerald-600 text-white shadow-xs hover:bg-emerald-700"
+                  onClick={() => toast.info('Составление отклика в разработке')}
+                >
+                  Составить отклик
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-sky-600 text-white shadow-xs hover:bg-sky-700"
+                  disabled={busyId === vacancy.id}
+                  onClick={() =>
+                    void handleReview(vacancy, 'applied', 'Помечен откликнувшимся без отклика')
+                  }
+                >
+                  Пометить откликнувшимся
+                </Button>
+
                 {vacancy.status !== 'ignored' && (
                   <Button
                     variant="outline"

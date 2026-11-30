@@ -20,6 +20,8 @@ const SEARCH_PERIODS = [7, 3, 1, 0] as const;
 /** Допустимые статусы вакансии (решение пользователя). */
 const VACANCY_STATUSES = ['applied', 'wrong_profile', 'ignored', 'rejected'] as const;
 
+type VacancyStatus = (typeof VACANCY_STATUSES)[number];
+
 /** Пагинация списка найденных вакансий. */
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -109,7 +111,8 @@ vacanciesRouter.post('/vacancies/search', (req, res) => {
  * Пагинация курсорная: `limit` (1..200, по умолчанию 50) + `cursor`.
  * Возвращаются вакансии всех статусов; `include_rejected=false` исключает
  * вакансии со статусом `rejected` (по умолчанию `true`), `unmarked_only=true`
- * оставляет только вакансии без статуса (по умолчанию `false`).
+ * оставляет только вакансии без статуса (по умолчанию `false`); `status`
+ * оставляет только вакансии с указанным статусом.
  * Необязательный `resume_id` ограничивает выборку вакансиями этого резюме
  * (связь через JSON-артефакты профиля), `min_score` — только вакансии с
  * процентом соответствия не ниже указанного.
@@ -179,6 +182,24 @@ vacanciesRouter.get('/vacancies', (req, res) => {
     }
   }
 
+  const rawStatus = req.query.status;
+  let status: VacancyStatus | null = null;
+
+  if (rawStatus !== undefined && rawStatus !== '') {
+    if (
+      typeof rawStatus !== 'string' ||
+      !(VACANCY_STATUSES as readonly string[]).includes(rawStatus)
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: `Параметр status должен быть одним из значений: ${VACANCY_STATUSES.join(', ')}`,
+      });
+      return;
+    }
+
+    status = rawStatus as VacancyStatus;
+  }
+
   const rawResumeId = req.query.resume_id;
   let vacancyIds: string[] | null = null;
 
@@ -214,6 +235,7 @@ vacanciesRouter.get('/vacancies', (req, res) => {
       minScore,
       includeRejected,
       unmarkedOnly,
+      status,
     });
 
     res.json({
@@ -258,7 +280,8 @@ vacanciesRouter.delete('/vacancies/:vacancy_id', (req, res) => {
 
 /**
  * PATCH /vacancies/:vacancy_id — сохраняет решение пользователя по вакансии.
- * Тело: `{ status, viewed? }`; `viewed` по умолчанию true.
+ * Тело: `{ status, viewed?, response_text? }`; `viewed` по умолчанию true,
+ * `response_text` не передан — текст отклика не меняется.
  */
 vacanciesRouter.patch('/vacancies/:vacancy_id', (req, res) => {
   const vacancyId = String(req.params.vacancy_id ?? '').trim();
@@ -284,10 +307,16 @@ vacanciesRouter.patch('/vacancies/:vacancy_id', (req, res) => {
     return;
   }
 
+  if (body.response_text !== undefined && typeof body.response_text !== 'string') {
+    res.status(400).json({ ok: false, error: 'Поле response_text должно быть строкой' });
+    return;
+  }
+
   try {
     const updated = updateVacancyReview(vacancyId, {
       status,
       viewed: body.viewed === undefined ? true : body.viewed,
+      responseText: body.response_text,
     });
 
     if (!updated) {

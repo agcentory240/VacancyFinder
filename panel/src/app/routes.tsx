@@ -17,6 +17,7 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { ResumeDetailPage } from '@/pages/ResumeDetailPage';
 import { ResumeListPage } from '@/pages/ResumeListPage';
 import { ResumeNewPage } from '@/pages/ResumeNewPage';
+import { VacancyAppliedPage } from '@/pages/VacancyAppliedPage';
 import { VacancyCleanupPage } from '@/pages/VacancyCleanupPage';
 import { VacancyFindPage } from '@/pages/VacancyFindPage';
 import { VacancyJobsPage } from '@/pages/VacancyJobsPage';
@@ -53,6 +54,7 @@ export function AppRoutes() {
           <Route path="find" element={<VacancyFindPage />} />
           <Route path="list" element={<VacancyListPage />} />
           <Route path="suitable" element={<VacancySuitablePage />} />
+          <Route path="applied" element={<VacancyAppliedPage />} />
           <Route path="jobs" element={<VacancyJobsPage />} />
           <Route path="cleanup" element={<VacancyCleanupPage />} />
         </Route>

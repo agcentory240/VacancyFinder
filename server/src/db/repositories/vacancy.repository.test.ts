@@ -327,6 +327,7 @@ describe('listVacancies', () => {
       description: 'new description',
       url: 'https://hh.ru/vacancy/803',
       status: 'rejected',
+      responseText: '',
       aiReason: 'Другое направление',
       aiScore: null,
       aiAnalysis: null,
@@ -423,6 +424,22 @@ describe('listVacancies', () => {
     expect(page.total).toBe(1);
   });
 
+  it('returns only vacancies with the given status', () => {
+    insertVacancyRow('816', 'applied', '2993-01-01T00:00:00.000Z');
+    insertVacancyRow('817', 'applied', '2993-02-01T00:00:00.000Z');
+    insertVacancyRow('818', 'ignored', '2993-03-01T00:00:00.000Z');
+
+    const page = listVacancies({
+      limit: 200,
+      cursor: null,
+      vacancyIds: ['816', '817', '818'],
+      status: 'applied',
+    });
+
+    expect(page.items.map((item) => item.id)).toEqual(['817', '816']);
+    expect(page.total).toBe(2);
+  });
+
   it('excludes rejected vacancies when includeRejected is false', () => {
     insertVacancyRow('810', 'rejected', '2995-01-01T00:00:00.000Z');
     insertVacancyRow('811', 'applied', '2995-02-01T00:00:00.000Z');
@@ -475,6 +492,37 @@ describe('updateVacancyReview', () => {
 
   it('returns false for unknown vacancy', () => {
     expect(updateVacancyReview('missing', { status: 'ignored', viewed: true })).toBe(false);
+  });
+
+  it('saves response text and keeps it when not passed', () => {
+    upsertHhVacancies([
+      { id: '902', url: null, name: 'With response', company: null, description: null },
+    ]);
+
+    expect(
+      updateVacancyReview('902', {
+        status: 'applied',
+        viewed: true,
+        responseText: 'Помечен откликнувшимся без отклика',
+      }),
+    ).toBe(true);
+
+    const row = getDb()
+      .prepare('SELECT status, response_text FROM vacancies WHERE id = ?')
+      .get('902') as unknown as { status: string | null; response_text: string };
+
+    expect(row).toEqual({
+      status: 'applied',
+      response_text: 'Помечен откликнувшимся без отклика',
+    });
+
+    expect(updateVacancyReview('902', { status: 'applied', viewed: true })).toBe(true);
+
+    const kept = getDb()
+      .prepare('SELECT response_text FROM vacancies WHERE id = ?')
+      .get('902') as unknown as { response_text: string };
+
+    expect(kept.response_text).toBe('Помечен откликнувшимся без отклика');
   });
 });
 

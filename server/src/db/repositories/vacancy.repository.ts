@@ -72,6 +72,8 @@ export interface VacancyReviewUpdate {
   status: string;
   /** true — отметить вакансию просмотренной. */
   viewed: boolean;
+  /** Новый текст отклика; null/undefined — оставить прежний. */
+  responseText?: string | null;
 }
 
 /** Позиция курсора списка: время фиксации и id вакансии (сортировка DESC). */
@@ -106,6 +108,11 @@ export interface VacancyListParams {
    * без фильтра; `true` — `status IS NULL`.
    */
   unmarkedOnly?: boolean;
+  /**
+   * Только вакансии с этим статусом (`applied`, `wrong_profile`, `ignored`, `rejected`).
+   * null или не задан — без фильтра по статусу.
+   */
+  status?: string | null;
 }
 
 /** Строка списка найденных вакансий. */
@@ -116,6 +123,8 @@ export interface VacancyListItem {
   description: string | null;
   url: string | null;
   status: string | null;
+  /** Текст отклика; пустая строка — отклик не составлен. */
+  responseText: string;
   /** Краткий ответ ИИ-фильтра; null — ещё не проверялась. */
   aiReason: string | null;
   /** Процент соответствия из детального анализа; null — не выполнялся. */
@@ -150,6 +159,7 @@ interface VacancyListRow {
   description: string | null;
   url: string | null;
   status: string | null;
+  response_text: string;
   ai_reason_first: string | null;
   ai_score: number | null;
   ai_analysis: string | null;
@@ -672,7 +682,8 @@ export function applyVacancyAiVerdicts(verdicts: readonly VacancyAiVerdict[]): n
  *
  * Возвращаются все вакансии источника hh; при `includeRejected === false`
  * вакансии со статусом `rejected` исключаются, при `unmarkedOnly === true`
- * остаются только вакансии без статуса.
+ * остаются только вакансии без статуса, при заданном `status` — только вакансии
+ * с этим статусом.
  * Если задан `vacancyIds`, выборка ограничивается этими id (вакансии резюме),
  * список передаётся в SQL как JSON-массив (функция `json_each`).
  * Если задан `minScore`, возвращаются только вакансии с `ai_score >= minScore`.
@@ -702,6 +713,11 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
     filters.push('status IS NULL');
   }
 
+  if (params.status !== undefined && params.status !== null) {
+    filters.push('status = ?');
+    filterValues.push(params.status);
+  }
+
   const totalRow = db
     .prepare(`SELECT COUNT(*) AS total FROM vacancies WHERE ${filters.join(' AND ')}`)
     .get(...filterValues) as unknown as { total: number };
@@ -718,7 +734,7 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
 
   const rows = db
     .prepare(
-      `SELECT id, name, company, description, url, status, ai_reason_first, ai_score, ai_analysis, parsed_at
+      `SELECT id, name, company, description, url, status, response_text, ai_reason_first, ai_score, ai_analysis, parsed_at
        FROM vacancies
        WHERE ${conditions.join(' AND ')}
        ORDER BY parsed_at DESC, id DESC
@@ -737,6 +753,7 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
       description: row.description,
       url: row.url,
       status: row.status,
+      responseText: row.response_text,
       aiReason: row.ai_reason_first,
       aiScore: row.ai_score === null ? null : Number(row.ai_score),
       aiAnalysis: row.ai_analysis,
@@ -749,17 +766,17 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
 }
 
 /**
- * Сохраняет решение пользователя по вакансии hh: статус и признак просмотра.
- * Возвращает false, если вакансия не найдена.
+ * Сохраняет решение пользователя по вакансии hh: статус, признак просмотра
+ * и (если передан) текст отклика. Возвращает false, если вакансия не найдена.
  */
 export function updateVacancyReview(id: string, update: VacancyReviewUpdate): boolean {
   const result = getDb()
     .prepare(
       `UPDATE vacancies
-       SET status = ?, viewed = ?
+       SET status = ?, viewed = ?, response_text = COALESCE(?, response_text)
        WHERE source = 'hh' AND id = ?`,
     )
-    .run(update.status, update.viewed ? 1 : 0, id);
+    .run(update.status, update.viewed ? 1 : 0, update.responseText ?? null, id);
 
   return Number(result.changes) > 0;
 }

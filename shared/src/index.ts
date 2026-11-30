@@ -550,7 +550,7 @@ export const VACANCY_SUITABLE_MIN_SCORE = 40;
  * Параметры запроса `GET /vacancies` — список найденных вакансий.
  * По умолчанию возвращаются вакансии всех статусов; `include_rejected=false`
  * исключает вакансии со статусом `rejected`, `unmarked_only=true` — оставляет
- * только вакансии без статуса.
+ * только вакансии без статуса, `status` — только вакансии с указанным статусом.
  * `resume_id` ограничивает выборку вакансиями указанного резюме.
  */
 export interface VacancyListQuery {
@@ -566,6 +566,8 @@ export interface VacancyListQuery {
   include_rejected?: boolean;
   /** Только вакансии без статуса (не размеченные); по умолчанию `false`. */
   unmarked_only?: boolean;
+  /** Только вакансии с этим статусом; не задан — без фильтра по статусу. */
+  status?: VacancyStatus;
 }
 
 /** Элемент списка найденных вакансий — ответ `GET /vacancies`. */
@@ -580,6 +582,8 @@ export interface VacancyListItem {
   url: string | null;
   /** Решение по вакансии; null — не размечено. */
   status: VacancyStatus | null;
+  /** Текст отклика; пустая строка — отклик не составлен. */
+  responseText: string;
   /** Краткий ответ ИИ-фильтра; null — вакансия ещё не проверялась. */
   aiReason: string | null;
   /** Процент соответствия из детального анализа, 0..100; null — анализ не выполнялся. */
@@ -606,4 +610,6 @@ export interface VacancyReviewInput {
   status: VacancyStatus;
   /** true — отметить вакансию просмотренной; по умолчанию true. */
   viewed?: boolean;
+  /** Новый текст отклика; не передаётся — текст не меняется. */
+  response_text?: string;
 }
