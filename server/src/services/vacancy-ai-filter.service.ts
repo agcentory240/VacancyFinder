@@ -15,8 +15,13 @@ import {
 import { chatJson, type ChatMessage } from './ai.service.js';
 import { listResumeVacancyIds } from './vacancy-artifacts.js';
 
-/** Сколько вакансий отправлять в одном запросе к модели. */
-const BATCH_SIZE = 100;
+/**
+ * Сколько вакансий отправлять в одном запросе к модели.
+ * Больше 10 не ставить: у reasoning-модели вся сложность задачи уходит в
+ * `reasoning_content`, и при большом батче бюджет max_tokens сгорает на
+ * рассуждениях, а `content` приходит пустым (finish_reason = length).
+ */
+const BATCH_SIZE = 10;
 
 /** Максимум символов описания вакансии в промпте — экономия токенов. */
 const MAX_DESCRIPTION_CHARS = 1200;
@@ -182,7 +187,9 @@ async function runFilterBatches(params: {
 
     const { data } = await chatJson(buildMessages(batch), parseVacancyFilterPayload, {
       temperature: 0,
-      maxTokens: 3000,
+      maxTokens: 4000,
+      // Отбор по стоп-словам — простая задача: рассуждения только жгут токены.
+      thinking: false,
     });
 
     // Защита от галлюцинаций: применяем вердикты только по вакансиям из этого батча.

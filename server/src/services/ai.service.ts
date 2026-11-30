@@ -18,6 +18,11 @@ export interface ChatOptions {
   temperature?: number;
   maxTokens?: number;
   responseFormat?: ChatResponseFormat;
+  /**
+   * Reasoning-режим модели. `false` — явно выключить рассуждения
+   * (`thinking: { type: 'disabled' }`), чтобы бюджет токенов шёл на ответ.
+   */
+  thinking?: boolean;
   /** Внешний сигнал отмены запроса. */
   signal?: AbortSignal;
 }
@@ -30,6 +35,8 @@ export interface ChatUsage {
 
 export interface ChatResult {
   content: string;
+  /** Внутренние рассуждения reasoning-модели; в ответе пользователю не выводятся. */
+  reasoningContent: string | null;
   model: string;
   finishReason: string | null;
   usage: ChatUsage | null;
@@ -91,6 +98,10 @@ function errorName(error: unknown): string {
   return '';
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -144,6 +155,10 @@ function parseChatResponse(body: unknown): ChatResult {
 
   return {
     content: message.content,
+    reasoningContent:
+      typeof message.reasoning_content === 'string' && message.reasoning_content.trim()
+        ? message.reasoning_content
+        : null,
     model: typeof body.model === 'string' ? body.model : '',
     finishReason:
       isRecord(choice) && typeof choice.finish_reason === 'string' ? choice.finish_reason : null,
@@ -254,6 +269,10 @@ async function requestCompletion(
     payload.response_format = { type: 'json_object' };
   }
 
+  if (options.thinking === false) {
+    payload.thinking = { type: 'disabled' };
+  }
+
   let response: Response;
 
   try {
@@ -362,6 +381,33 @@ function stripCodeFence(content: string): string {
     .trim();
 }
 
+/** Фрагмент ответа модели для сообщения об ошибке (в `jobs` попадает только текст). */
+function excerpt(value: string, max = 400): string {
+  const text = value.replace(/\s+/g, ' ').trim();
+
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** Полный ответ модели в stderr: без него не разобрать, что именно вернула модель. */
+function logRawResponse(kind: string, result: ChatResult): void {
+  const usage = result.usage
+    ? `prompt_tokens=${result.usage.promptTokens}, completion_tokens=${result.usage.completionTokens}`
+    : 'usage=n/a';
+  const reasoning = result.reasoningContent
+    ? `, reasoning_chars=${result.reasoningContent.length}`
+    : '';
+
+  process.stderr.write(
+    `[ai] ${kind} (model=${result.model || 'n/a'}, finish_reason=${
+      result.finishReason ?? 'null'
+    }, ${usage}${reasoning}):\ncontent(${result.content.length} chars): ${result.content}\n`,
+  );
+
+  if (result.reasoningContent) {
+    process.stderr.write(`reasoning: ${result.reasoningContent.slice(0, 4000)}\n`);
+  }
+}
+
 /**
  * Запрос с ответом в JSON. `parse` — валидатор/парсер схемы ответа;
  * его исключение превращается в `AI_INVALID_RESPONSE`.
@@ -373,17 +419,47 @@ export async function chatJson<T>(
 ): Promise<ChatJsonResult<T>> {
   const result = await chat(messages, { ...options, responseFormat: 'json' });
 
+  const cutHint =
+    result.finishReason === 'length' ? ' Ответ обрезан по лимиту max_tokens.' : '';
+
+  if (result.content.trim() === '') {
+    logRawResponse('empty response', result);
+
+    const reasoningHint = result.reasoningContent
+      ? ` Весь бюджет ушёл в reasoning (${result.reasoningContent.length} символов) — увеличьте max_tokens.`
+      : '';
+
+    throw invalidResponse(
+      `Модель вернула пустой ответ (finish_reason=${
+        result.finishReason ?? 'null'
+      }, completion_tokens=${result.usage?.completionTokens ?? 'n/a'}).${cutHint}${reasoningHint}`,
+    );
+  }
+
   let parsed: unknown;
 
   try {
     parsed = JSON.parse(stripCodeFence(result.content));
   } catch (error) {
-    throw invalidResponse('Модель вернула невалидный JSON.', error);
+    logRawResponse('invalid json', result);
+
+    throw invalidResponse(
+      `Модель вернула невалидный JSON.${cutHint} Фрагмент: ${excerpt(result.content)}`,
+      error,
+    );
   }
 
   try {
     return { data: parse(parsed), result };
   } catch (error) {
-    throw invalidResponse('Ответ модели не соответствует ожидаемой схеме.', error);
+    logRawResponse('schema mismatch', result);
+
+    throw invalidResponse(
+      `Ответ модели не соответствует ожидаемой схеме: ${errorMessage(error)}. Фрагмент: ${excerpt(
+        result.content,
+        200,
+      )}`,
+      error,
+    );
   }
 }

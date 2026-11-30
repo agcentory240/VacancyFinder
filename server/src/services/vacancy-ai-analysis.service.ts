@@ -301,7 +301,9 @@ export async function analyzeVacanciesForResume(params: {
 
     const { data } = await chatJson(messages, parseVacancyAnalysisPayload, {
       temperature: 0,
-      maxTokens: 4000,
+      maxTokens: 8000,
+      // Рассуждения модели съедали весь бюджет и оставляли content пустым.
+      thinking: false,
     });
 
     // Защита от галлюцинаций: применяем только результаты по вакансиям из батча.
