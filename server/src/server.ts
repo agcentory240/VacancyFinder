@@ -1,5 +1,6 @@
 // Точка входа API-сервера (express).
 import express from 'express';
+import { dashboardRouter } from './api/routes/dashboard.routes.js';
 import { hhBrowserRouter } from './api/routes/hh-browser.routes.js';
 import { jobsRouter } from './api/routes/jobs.routes.js';
 import { resumeCoursesRouter } from './api/routes/resume-courses.routes.js';
@@ -38,6 +39,7 @@ app.get('/', (_req, res) => {
   res.json(true);
 });
 
+app.use(dashboardRouter);
 app.use(resumesRouter);
 app.use(resumeLanguagesRouter);
 app.use(resumeEducationsRouter);

@@ -126,6 +126,15 @@ export function listJobs(): Job[] {
   return rows.map(toJob);
 }
 
+/** Последняя созданная задача (максимальный id) или null, если очередь пуста. */
+export function getLatestJob(): Job | null {
+  const row = getDb()
+    .prepare(`SELECT ${JOB_COLUMNS} FROM jobs ORDER BY id DESC LIMIT 1`)
+    .get() as unknown as JobRow | undefined;
+
+  return row ? toJob(row) : null;
+}
+
 /** Задача по ID или null, если записи нет. */
 export function getJobById(id: number): Job | null {
   const row = getDb()

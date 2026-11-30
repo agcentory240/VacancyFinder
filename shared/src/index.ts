@@ -626,3 +626,22 @@ export interface VacancyResponseResult {
   /** Готовый текст отклика; пользователь может отредактировать его в панели. */
   response: string;
 }
+
+/** Ответ `GET /dashboard/stats` — сводные показатели главной страницы. */
+export interface DashboardStats {
+  ok: true;
+  /** Всего загруженных вакансий hh. */
+  totalVacancies: number;
+  /** Всего активных (не архивных) резюме. */
+  totalResumes: number;
+  /** Вакансии со скором детального анализа не ниже порога подходящих. */
+  totalSelected: number;
+  /** Вакансии, по которым пользователь откликнулся. */
+  totalApplied: number;
+  /** Отобранные вакансии без решения пользователя. */
+  newSelected: number;
+  /** Последняя созданная задача очереди; null — задач ещё не было. */
+  lastJob: Job | null;
+  /** Время формирования ответа, ISO-8601 UTC. */
+  generatedAt: string;
+}
