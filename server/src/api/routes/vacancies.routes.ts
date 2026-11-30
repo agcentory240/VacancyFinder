@@ -107,9 +107,12 @@ vacanciesRouter.post('/vacancies/search', (req, res) => {
 /**
  * GET /vacancies — страница списка найденных вакансий, свежие сверху.
  * Пагинация курсорная: `limit` (1..200, по умолчанию 50) + `cursor`.
- * Фильтров по статусу и просмотру нет — возвращаются все вакансии.
+ * Возвращаются вакансии всех статусов; `include_rejected=false` исключает
+ * вакансии со статусом `rejected` (по умолчанию `true`), `unmarked_only=true`
+ * оставляет только вакансии без статуса (по умолчанию `false`).
  * Необязательный `resume_id` ограничивает выборку вакансиями этого резюме
- * (связь через JSON-артефакты профиля).
+ * (связь через JSON-артефакты профиля), `min_score` — только вакансии с
+ * процентом соответствия не ниже указанного.
  */
 vacanciesRouter.get('/vacancies', (req, res) => {
   const rawLimit = req.query.limit;
@@ -129,6 +132,51 @@ vacanciesRouter.get('/vacancies', (req, res) => {
   if (rawCursor !== undefined && rawCursor !== '' && cursor === null) {
     res.status(400).json({ ok: false, error: 'Некорректный параметр cursor' });
     return;
+  }
+
+  const rawMinScore = req.query.min_score;
+  let minScore: number | null = null;
+
+  if (rawMinScore !== undefined && rawMinScore !== '') {
+    minScore = Number(rawMinScore);
+
+    if (!Number.isInteger(minScore) || minScore < 0 || minScore > 100) {
+      res.status(400).json({
+        ok: false,
+        error: 'Параметр min_score должен быть целым числом от 0 до 100',
+      });
+      return;
+    }
+  }
+
+  const rawIncludeRejected = req.query.include_rejected;
+  let includeRejected = true;
+
+  if (rawIncludeRejected !== undefined && rawIncludeRejected !== '') {
+    if (rawIncludeRejected === 'false' || rawIncludeRejected === '0') {
+      includeRejected = false;
+    } else if (rawIncludeRejected !== 'true' && rawIncludeRejected !== '1') {
+      res.status(400).json({
+        ok: false,
+        error: 'Параметр include_rejected должен быть true или false',
+      });
+      return;
+    }
+  }
+
+  const rawUnmarkedOnly = req.query.unmarked_only;
+  let unmarkedOnly = false;
+
+  if (rawUnmarkedOnly !== undefined && rawUnmarkedOnly !== '') {
+    if (rawUnmarkedOnly === 'true' || rawUnmarkedOnly === '1') {
+      unmarkedOnly = true;
+    } else if (rawUnmarkedOnly !== 'false' && rawUnmarkedOnly !== '0') {
+      res.status(400).json({
+        ok: false,
+        error: 'Параметр unmarked_only должен быть true или false',
+      });
+      return;
+    }
   }
 
   const rawResumeId = req.query.resume_id;
@@ -159,7 +207,14 @@ vacanciesRouter.get('/vacancies', (req, res) => {
   }
 
   try {
-    const page = listVacancies({ limit, cursor, vacancyIds });
+    const page = listVacancies({
+      limit,
+      cursor,
+      vacancyIds,
+      minScore,
+      includeRejected,
+      unmarkedOnly,
+    });
 
     res.json({
       ok: true,

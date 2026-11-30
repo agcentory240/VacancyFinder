@@ -1,4 +1,4 @@
-import { Briefcase, History, LayoutDashboard, List, ListChecks, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Briefcase, History, LayoutDashboard, List, ListChecks, Plus, Search, Star, Trash2, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
@@ -84,6 +84,12 @@ export function TopMenu() {
                 <Link to="/vacancies/list">
                   <ListChecks />
                   Все найденные вакансии
+                </Link>
+              </MenubarItem>
+              <MenubarItem asChild>
+                <Link to="/vacancies/suitable">
+                  <Star />
+                  Подходящие найденные вакансии
                 </Link>
               </MenubarItem>
               <MenubarItem asChild>

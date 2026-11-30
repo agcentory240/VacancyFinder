@@ -121,11 +121,18 @@ export const vacancyService = {
   /**
    * Читает страницу списка найденных вакансий (свежие сверху).
    * `resumeId` ограничивает выборку вакансиями резюме; null — все вакансии.
+   * `minScore` оставляет только вакансии с процентом соответствия не ниже значения;
+   * null — без фильтра по скору.
+   * `includeRejected` false — исключает отклонённые вакансии; true — без фильтра.
+   * `unmarkedOnly` true — только вакансии без статуса.
    */
   async listVacancies(
     limit: number,
     cursor: string | null,
     resumeId: number | null,
+    minScore: number | null = null,
+    includeRejected = true,
+    unmarkedOnly = false,
   ): Promise<VacancyListResult> {
     const params = new URLSearchParams({ limit: String(limit) });
 
@@ -135,6 +142,18 @@ export const vacancyService = {
 
     if (resumeId !== null) {
       params.set('resume_id', String(resumeId));
+    }
+
+    if (minScore !== null) {
+      params.set('min_score', String(minScore));
+    }
+
+    if (!includeRejected) {
+      params.set('include_rejected', 'false');
+    }
+
+    if (unmarkedOnly) {
+      params.set('unmarked_only', 'true');
     }
 
     const response = await fetch(`${API_URL}/vacancies?${params.toString()}`);

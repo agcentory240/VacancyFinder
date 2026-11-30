@@ -21,6 +21,7 @@ import { VacancyCleanupPage } from '@/pages/VacancyCleanupPage';
 import { VacancyFindPage } from '@/pages/VacancyFindPage';
 import { VacancyJobsPage } from '@/pages/VacancyJobsPage';
 import { VacancyListPage } from '@/pages/VacancyListPage';
+import { VacancySuitablePage } from '@/pages/VacancySuitablePage';
 
 export function AppRoutes() {
   return (
@@ -51,6 +52,7 @@ export function AppRoutes() {
           <Route index element={<Navigate to="/vacancies/find" replace />} />
           <Route path="find" element={<VacancyFindPage />} />
           <Route path="list" element={<VacancyListPage />} />
+          <Route path="suitable" element={<VacancySuitablePage />} />
           <Route path="jobs" element={<VacancyJobsPage />} />
           <Route path="cleanup" element={<VacancyCleanupPage />} />
         </Route>

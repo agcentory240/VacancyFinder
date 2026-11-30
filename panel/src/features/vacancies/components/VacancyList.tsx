@@ -1,5 +1,5 @@
 import type { JobStatus, VacancyListItem, VacancyStatus } from '@shared';
-import { VACANCY_STATUSES } from '@shared';
+import { VACANCY_STATUSES, VACANCY_SUITABLE_MIN_SCORE } from '@shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
+import { Switch } from '@/shared/ui/switch';
 
 import { vacancyService } from '../api/vacancy.service';
 
@@ -48,11 +49,16 @@ function scoreClass(score: number): string {
     return 'bg-emerald-100 text-emerald-700';
   }
 
-  if (score >= 40) {
+  if (score >= VACANCY_SUITABLE_MIN_SCORE) {
     return 'bg-amber-100 text-amber-700';
   }
 
   return 'bg-destructive/10 text-destructive';
+}
+
+/** Свойства списка: `suitableOnly` — только подходящие вакансии (жёлтый/зелёный скор). */
+interface VacancyListProps {
+  suitableOnly?: boolean;
 }
 
 /** Финальные статусы задачи: опрос можно прекращать. */
@@ -73,7 +79,17 @@ const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   cancelled: 'отменена',
 };
 
-export function VacancyList() {
+export function VacancyList({ suitableOnly = false }: VacancyListProps) {
+  /** Минимальный скор выборки; null — без фильтра по скору. */
+  const minScore = suitableOnly ? VACANCY_SUITABLE_MIN_SCORE : null;
+  /** Показывать отклонённые вакансии; по умолчанию выключено. */
+  const [showRejected, setShowRejected] = useState(false);
+  /** Показывать только неразмеченные вакансии; по умолчанию включено. */
+  const [onlyUnmarked, setOnlyUnmarked] = useState(true);
+  /** В списке подходящих отклонённые не скрываются. */
+  const includeRejected = suitableOnly || showRejected;
+  /** Фильтр по неразмеченным применяется только в списке подходящих. */
+  const unmarkedOnly = suitableOnly && onlyUnmarked;
   /** id выбранного резюме для фильтра списка; 'all' — все вакансии. */
   const [selectedResumeId, setSelectedResumeId] = useState('all');
   const [items, setItems] = useState<VacancyListItem[]>([]);
@@ -113,7 +129,14 @@ export function VacancyList() {
     setError(null);
 
     try {
-      const result = await vacancyService.listVacancies(PAGE_SIZE, null, listResumeId);
+      const result = await vacancyService.listVacancies(
+        PAGE_SIZE,
+        null,
+        listResumeId,
+        minScore,
+        includeRejected,
+        unmarkedOnly,
+      );
       setItems(result.items);
       setTotal(result.total);
       setNextCursor(result.nextCursor);
@@ -122,7 +145,7 @@ export function VacancyList() {
     } finally {
       setLoading(false);
     }
-  }, [listResumeId]);
+  }, [listResumeId, minScore, includeRejected, unmarkedOnly]);
 
   useEffect(() => {
     void loadFirstPage();
@@ -275,8 +298,8 @@ export function VacancyList() {
   }
 
   /**
-   * Сохраняет решение по вакансии. Вакансия всегда помечается просмотренной,
-   * но из списка не исчезает — список показывает все вакансии.
+   * Сохраняет решение по вакансии. Вакансия помечается просмотренной;
+   * при фильтре «только неразмеченные» размеченная вакансия исчезает из списка.
    */
   async function handleReview(vacancy: VacancyListItem, status: VacancyStatus): Promise<void> {
     if (busyId !== null) {
@@ -288,9 +311,14 @@ export function VacancyList() {
     try {
       await vacancyService.updateVacancy(vacancy.id, { status, viewed: true });
 
-      setItems((current) =>
-        current.map((item) => (item.id === vacancy.id ? { ...item, status } : item)),
-      );
+      if (unmarkedOnly) {
+        setItems((current) => current.filter((item) => item.id !== vacancy.id));
+        setTotal((current) => Math.max(0, current - 1));
+      } else {
+        setItems((current) =>
+          current.map((item) => (item.id === vacancy.id ? { ...item, status } : item)),
+        );
+      }
 
       toast.success(`Вакансия ${vacancy.id}: «${STATUS_LABELS.get(status) ?? status}»`);
     } catch (cause) {
@@ -334,7 +362,14 @@ export function VacancyList() {
     setLoadMoreError(null);
 
     try {
-      const result = await vacancyService.listVacancies(PAGE_SIZE, nextCursor, listResumeId);
+      const result = await vacancyService.listVacancies(
+        PAGE_SIZE,
+        nextCursor,
+        listResumeId,
+        minScore,
+        includeRejected,
+        unmarkedOnly,
+      );
       setItems((current) => [...current, ...result.items]);
       setTotal(result.total);
       setNextCursor(result.nextCursor);
@@ -351,14 +386,39 @@ export function VacancyList() {
     <section className="space-y-6 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Все найденные вакансии</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {suitableOnly ? 'Подходящие найденные вакансии' : 'Все найденные вакансии'}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            Вакансии, собранные парсером: свежие сверху. При выборе резюме показываются только его
-            вакансии.
+            {suitableOnly
+              ? `Вакансии с процентом соответствия ${VACANCY_SUITABLE_MIN_SCORE}% и выше: свежие сверху. При выборе резюме показываются только его вакансии.`
+              : 'Вакансии, собранные парсером: свежие сверху. При выборе резюме показываются только его вакансии.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {!suitableOnly && (
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Switch
+                checked={showRejected}
+                onCheckedChange={setShowRejected}
+                aria-label="Показывать отклонённые"
+              />
+              Показывать отклонённые
+            </label>
+          )}
+
+          {suitableOnly && (
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Switch
+                checked={onlyUnmarked}
+                onCheckedChange={setOnlyUnmarked}
+                aria-label="Показывать только неразмеченные"
+              />
+              Показывать только неразмеченные
+            </label>
+          )}
+
           <Select value={selectedResumeId} onValueChange={setSelectedResumeId}>
             <SelectTrigger className="w-[220px]" aria-label="Фильтр по резюме">
               <SelectValue placeholder="Все резюме" />
@@ -405,7 +465,9 @@ export function VacancyList() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-xs">
         <p className="text-sm text-muted-foreground">
           {selectedResumeId === 'all'
-            ? 'Показаны все вакансии'
+            ? suitableOnly
+              ? 'Показаны все подходящие вакансии'
+              : 'Показаны все вакансии'
             : 'Показаны вакансии выбранного резюме'}
         </p>
 
@@ -447,7 +509,9 @@ export function VacancyList() {
           <p className="text-sm font-medium">Вакансий нет</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {selectedResumeId === 'all'
-              ? 'Запустите поиск вакансий — все найденные вакансии появятся в этом списке.'
+              ? suitableOnly
+                ? `Подходящих вакансий нет. Запустите детальный анализ вакансий — вакансии со скором ${VACANCY_SUITABLE_MIN_SCORE}% и выше появятся в этом списке.`
+                : 'Запустите поиск вакансий — все найденные вакансии появятся в этом списке.'
               : 'По выбранному резюме вакансии не найдены. Запустите поиск или выберите другое резюме.'}
           </p>
         </div>

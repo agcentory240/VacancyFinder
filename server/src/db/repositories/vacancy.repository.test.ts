@@ -375,6 +375,72 @@ describe('listVacancies', () => {
     expect(page.total).toBe(2);
   });
 
+  it('filters by minimum ai score', () => {
+    insertVacancyRow('807', null, '2996-01-01T00:00:00.000Z');
+    insertVacancyRow('808', null, '2996-02-01T00:00:00.000Z');
+    insertVacancyRow('809', null, '2996-03-01T00:00:00.000Z');
+    getDb()
+      .prepare(
+        `UPDATE vacancies
+         SET ai_score = CASE id
+           WHEN '807' THEN 30
+           WHEN '808' THEN 55
+           ELSE 90
+         END
+         WHERE id IN ('807', '808', '809')`,
+      )
+      .run();
+
+    const page = listVacancies({ limit: 200, cursor: null, vacancyIds: null, minScore: 40 });
+    const ids = page.items.map((item) => item.id);
+
+    expect(ids).toEqual(expect.arrayContaining(['808', '809']));
+    expect(ids).not.toContain('807');
+    expect(page.total).toBe(page.items.length);
+  });
+
+  it('returns all scored and unscored vacancies when min score is not set', () => {
+    const page = listVacancies({ limit: 200, cursor: null, vacancyIds: null });
+
+    expect(page.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining(['807', '808', '809']),
+    );
+  });
+
+  it('returns only unmarked vacancies when unmarkedOnly is true', () => {
+    insertVacancyRow('813', null, '2994-01-01T00:00:00.000Z');
+    insertVacancyRow('814', 'applied', '2994-02-01T00:00:00.000Z');
+    insertVacancyRow('815', 'rejected', '2994-03-01T00:00:00.000Z');
+
+    const page = listVacancies({
+      limit: 200,
+      cursor: null,
+      vacancyIds: ['813', '814', '815'],
+      unmarkedOnly: true,
+    });
+
+    expect(page.items.map((item) => item.id)).toEqual(['813']);
+    expect(page.total).toBe(1);
+  });
+
+  it('excludes rejected vacancies when includeRejected is false', () => {
+    insertVacancyRow('810', 'rejected', '2995-01-01T00:00:00.000Z');
+    insertVacancyRow('811', 'applied', '2995-02-01T00:00:00.000Z');
+    insertVacancyRow('812', null, '2995-03-01T00:00:00.000Z');
+
+    const page = listVacancies({
+      limit: 200,
+      cursor: null,
+      vacancyIds: ['810', '811', '812'],
+      includeRejected: false,
+    });
+    const ids = page.items.map((item) => item.id);
+
+    expect(ids).toEqual(expect.arrayContaining(['811', '812']));
+    expect(ids).not.toContain('810');
+    expect(page.total).toBe(2);
+  });
+
   it('returns empty page for empty vacancy ids', () => {
     const page = listVacancies({ limit: 200, cursor: null, vacancyIds: [] });
 

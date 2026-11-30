@@ -185,7 +185,7 @@ db/client.ts             — node:sqlite (DatabaseSync), PRAGMA, миграци�
 | GET | `/api/search-profiles` | Поисковые профили (фильтры для hh.ru) |
 | POST | `/api/search-profiles` | Создание профиля |
 | PATCH | `/api/search-profiles/:id` | Изменение профиля |
-| GET | `/api/vacancies` | Список найденных вакансий, свежие сверху: `limit` (1..200) + `cursor`, необязательный `resume_id` — только вакансии указанного резюме; фильтров по статусу и просмотру нет; ответ `{ ok, items, total, nextCursor }` |
+| GET | `/api/vacancies` | Список найденных вакансий, свежие сверху: `limit` (1..200) + `cursor`, необязательные `resume_id` — только вакансии указанного резюме — `min_score` (0..100) — только вакансии с процентом соответствия не ниже значения — `include_rejected` (`true` по умолчанию; `false` — исключить отклонённые) — и `unmarked_only` (`false` по умолчанию; `true` — только вакансии без статуса); фильтров по просмотру нет; ответ `{ ok, items, total, nextCursor }` |
 | POST | `/api/vacancies/search` | Постановка поиска вакансий в очередь: `resume_id`, `search_period` (7/3/1/0). Ответ `202 { jobId }` |
 | POST | `/api/vacancies/ai-filter` | Постановка в очередь ИИ-фильтрации по стоп-словам для всех непросмотренных вакансий (`viewed = 0`); `ai_filtered` не учитывается. Ответ `202 { jobId }`; при активной задаче — `409` |
 | POST | `/api/vacancies/ai-analysis` | Постановка в очередь детального анализа вакансий «Не размечено» по резюме: `{ resume_id }`. Ответ `202 { jobId }`; при активной задаче — `409` |

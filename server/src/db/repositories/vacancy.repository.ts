@@ -91,6 +91,21 @@ export interface VacancyListParams {
    * null — без ограничения (все вакансии); пустой массив — пустая выборка.
    */
   vacancyIds: readonly string[] | null;
+  /**
+   * Минимальный процент соответствия из детального анализа (0..100).
+   * null или не задан — без фильтра по скору; вакансии без оценки отбрасываются.
+   */
+  minScore?: number | null;
+  /**
+   * Включать вакансии со статусом `rejected`. Не задано или `true` — включать;
+   * `false` — исключать отклонённые.
+   */
+  includeRejected?: boolean;
+  /**
+   * Только вакансии без статуса (не размеченные). Не задано или `false` —
+   * без фильтра; `true` — `status IS NULL`.
+   */
+  unmarkedOnly?: boolean;
 }
 
 /** Строка списка найденных вакансий. */
@@ -655,9 +670,12 @@ export function applyVacancyAiVerdicts(verdicts: readonly VacancyAiVerdict[]): n
  * курсорная пагинация. Запрашивает `limit + 1` строк, чтобы определить наличие
  * следующей страницы.
  *
- * Фильтров по статусу и просмотру нет — возвращаются все вакансии источника hh.
+ * Возвращаются все вакансии источника hh; при `includeRejected === false`
+ * вакансии со статусом `rejected` исключаются, при `unmarkedOnly === true`
+ * остаются только вакансии без статуса.
  * Если задан `vacancyIds`, выборка ограничивается этими id (вакансии резюме),
  * список передаётся в SQL как JSON-массив (функция `json_each`).
+ * Если задан `minScore`, возвращаются только вакансии с `ai_score >= minScore`.
  */
 export function listVacancies(params: VacancyListParams): VacancyListPage {
   const db = getDb();
@@ -669,6 +687,19 @@ export function listVacancies(params: VacancyListParams): VacancyListPage {
   if (params.vacancyIds !== null) {
     filters.push('id IN (SELECT value FROM json_each(?))');
     filterValues.push(JSON.stringify(params.vacancyIds));
+  }
+
+  if (params.minScore !== undefined && params.minScore !== null) {
+    filters.push('ai_score IS NOT NULL AND ai_score >= ?');
+    filterValues.push(params.minScore);
+  }
+
+  if (params.includeRejected === false) {
+    filters.push("(status IS NULL OR status <> 'rejected')");
+  }
+
+  if (params.unmarkedOnly === true) {
+    filters.push('status IS NULL');
   }
 
   const totalRow = db
