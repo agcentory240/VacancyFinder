@@ -7,6 +7,7 @@ import type {
   VacancyCleanupResult,
   VacancyDeleteResult,
   VacancyListResult,
+  VacancyResponseResult,
   VacancyReviewInput,
   VacancySearchPeriod,
   VacancySearchStartResult,
@@ -196,6 +197,26 @@ export const vacancyService = {
     if (!response.ok) {
       throw new Error(await readErrorMessage(response));
     }
+  },
+
+  /** Генерирует текст отклика на вакансию под указанное резюме. */
+  async generateResponse(vacancyId: string, resumeId: number): Promise<string> {
+    const response = await fetch(
+      `${API_URL}/vacancies/${encodeURIComponent(vacancyId)}/response`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resume_id: resumeId }),
+      },
+    );
+
+    if (!response.ok) {
+      throw new Error(await readErrorMessage(response));
+    }
+
+    const body = (await response.json()) as VacancyResponseResult;
+
+    return body.response;
   },
 
   /** Удаляет все вакансии резюме: файлы, записи таблицы и задачи очереди. */

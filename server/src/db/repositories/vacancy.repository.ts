@@ -780,3 +780,47 @@ export function updateVacancyReview(id: string, update: VacancyReviewUpdate): bo
 
   return Number(result.changes) > 0;
 }
+
+/** Данные вакансии, необходимые для генерации отклика. */
+export interface VacancyResponseContext {
+  id: string;
+  name: string;
+  company: string | null;
+  description: string | null;
+  /** Полный текст вакансии; null — ещё не собран. */
+  fullText: string | null;
+}
+
+/**
+ * Читает контекст одной вакансии hh для генерации отклика.
+ * Возвращает null, если вакансия не найдена.
+ */
+export function getVacancyResponseContext(id: string): VacancyResponseContext | null {
+  const row = getDb()
+    .prepare(
+      `SELECT id, name, company, description, vacancy_full_text
+       FROM vacancies
+       WHERE source = 'hh' AND id = ?`,
+    )
+    .get(id) as unknown as
+    | {
+        id: string;
+        name: string;
+        company: string | null;
+        description: string | null;
+        vacancy_full_text: string | null;
+      }
+    | undefined;
+
+  if (!row) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    company: row.company,
+    description: row.description,
+    fullText: row.vacancy_full_text,
+  };
+}

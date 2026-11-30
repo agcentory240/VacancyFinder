@@ -9,8 +9,10 @@ import {
   updateVacancyReview,
   type VacancyListCursor,
 } from '../../db/repositories/vacancy.repository.js';
+import { AiError, type AiErrorCode } from '../../services/ai.service.js';
 import { deleteVacancyArtifacts, listResumeVacancyIds } from '../../services/vacancy-artifacts.js';
 import { cleanupResumeVacancies } from '../../services/vacancy-cleanup.service.js';
+import { generateVacancyResponse } from '../../services/vacancy-response.service.js';
 
 export const vacanciesRouter = Router();
 
@@ -56,6 +58,24 @@ function asBody(body: unknown): Body {
 
 function isSearchPeriod(value: unknown): value is SearchPeriod {
   return typeof value === 'number' && (SEARCH_PERIODS as readonly number[]).includes(value);
+}
+
+/** HTTP-статус для кода ошибки ИИ. */
+function aiStatus(code: AiErrorCode): number {
+  switch (code) {
+    case 'AI_NOT_CONFIGURED':
+      return 503;
+    case 'AI_INVALID_REQUEST':
+      return 400;
+    case 'AI_RATE_LIMITED':
+      return 429;
+    case 'AI_TIMEOUT':
+      return 504;
+    case 'AI_ABORTED':
+      return 499;
+    default:
+      return 502;
+  }
 }
 
 /**
@@ -326,6 +346,64 @@ vacanciesRouter.patch('/vacancies/:vacancy_id', (req, res) => {
 
     res.json({ ok: true });
   } catch (error) {
+    res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
+
+/**
+ * POST /vacancies/:vacancy_id/response — генерирует текст отклика на вакансию
+ * под указанное резюме. Тело: `{ resume_id }`. Ответ `{ ok: true, response }`.
+ * Требует собранный полный текст вакансии; при его отсутствии — `409`.
+ */
+vacanciesRouter.post('/vacancies/:vacancy_id/response', async (req, res) => {
+  const vacancyId = String(req.params.vacancy_id ?? '').trim();
+
+  if (vacancyId === '') {
+    res.status(400).json({ ok: false, error: 'Укажите корректный id вакансии' });
+    return;
+  }
+
+  const body = asBody(req.body);
+  const resumeId = Number(body.resume_id);
+
+  if (!Number.isInteger(resumeId) || resumeId <= 0) {
+    res.status(400).json({ ok: false, error: 'Укажите корректный resume_id' });
+    return;
+  }
+
+  try {
+    const outcome = await generateVacancyResponse({ vacancyId, resumeId });
+
+    switch (outcome.status) {
+      case 'resume_not_found':
+        res.status(404).json({ ok: false, error: 'Резюме не найдено' });
+        return;
+      case 'vacancy_not_found':
+        res.status(404).json({ ok: false, error: 'Вакансия не найдена' });
+        return;
+      case 'no_full_text':
+        res.status(409).json({
+          ok: false,
+          error: 'Сначала соберите полный текст вакансии (детальный анализ)',
+        });
+        return;
+      case 'ok':
+        res.json({ ok: true, response: outcome.text });
+        return;
+    }
+  } catch (error) {
+    if (error instanceof AiError) {
+      res.status(aiStatus(error.code)).json({
+        ok: false,
+        error: error.message,
+        code: error.code,
+      });
+      return;
+    }
+
     res.status(500).json({
       ok: false,
       error: error instanceof Error ? error.message : String(error),

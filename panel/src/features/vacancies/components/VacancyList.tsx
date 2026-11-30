@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from '@/shared/ui/select';
 import { Switch } from '@/shared/ui/switch';
+import { Textarea } from '@/shared/ui/textarea';
 
 import { vacancyService } from '../api/vacancy.service';
 
@@ -92,6 +93,8 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
   const [onlyUnmarked, setOnlyUnmarked] = useState(true);
   /** В списках подходящих и откликов отклонённые не скрываются. */
   const includeRejected = suitableOnly || appliedOnly || showRejected;
+  /** Инструменты ИИ (стоп-фильтр, детальный анализ) только в общем списке вакансий. */
+  const showAiTools = !suitableOnly && !appliedOnly;
   /** Фильтр по неразмеченным применяется только в списке подходящих. */
   const unmarkedOnly = suitableOnly && onlyUnmarked;
   /** Фильтр по статусу: в списке откликов — только `applied`. */
@@ -110,6 +113,13 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
   /** Вакансия, для которой открыт диалог подтверждения удаления. */
   const [deleteTarget, setDeleteTarget] = useState<VacancyListItem | null>(null);
   const [isDeleting, setDeleting] = useState(false);
+  /** Модальное окно отклика: текст доступен для правки пользователем. */
+  const [responseDialog, setResponseDialog] = useState<{
+    vacancy: VacancyListItem;
+    text: string;
+    isLoading: boolean;
+    error: string | null;
+  } | null>(null);
   /** Задача ИИ-фильтрации по стоп-словам; статус обновляется опросом. */
   const [aiJob, setAiJob] = useState<{ id: number; status: JobStatus } | null>(null);
   const [isStartingAiFilter, setStartingAiFilter] = useState(false);
@@ -308,14 +318,15 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
    * Сохраняет решение по вакансии. Вакансия помечается просмотренной;
    * при фильтре «только неразмеченные» размеченная вакансия исчезает из списка.
    * Если передан `responseText`, он сохраняется как текст отклика.
+   * Возвращает true при успешном сохранении.
    */
   async function handleReview(
     vacancy: VacancyListItem,
     status: VacancyStatus,
     responseText?: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (busyId !== null) {
-      return;
+      return false;
     }
 
     setBusyId(vacancy.id);
@@ -341,10 +352,108 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
       }
 
       toast.success(`Вакансия ${vacancy.id}: «${STATUS_LABELS.get(status) ?? status}»`);
+      return true;
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Не удалось сохранить решение');
+      return false;
     } finally {
       setBusyId(null);
+    }
+  }
+
+  /** Копирует текст в буфер обмена; false — браузер запретил доступ. */
+  async function copyToClipboard(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Открывает карточку вакансии в новой вкладке. */
+  function openVacancy(vacancy: VacancyListItem): void {
+    if (!vacancy.url) {
+      toast.info('У вакансии нет ссылки на карточку');
+      return;
+    }
+
+    window.open(vacancy.url, '_blank', 'noopener,noreferrer');
+  }
+
+  /** Открывает окно отклика и запускает генерацию под выбранное резюме. */
+  async function handleOpenResponse(vacancy: VacancyListItem): Promise<void> {
+    const resumeId = Number(selectedResumeId);
+
+    if (selectedResumeId === 'all' || !Number.isInteger(resumeId) || resumeId <= 0) {
+      toast.error('Выберите резюме, под которое нужно составить отклик');
+      return;
+    }
+
+    setResponseDialog({ vacancy, text: '', isLoading: true, error: null });
+
+    try {
+      const text = await vacancyService.generateResponse(vacancy.id, resumeId);
+      setResponseDialog((current) =>
+        current && current.vacancy.id === vacancy.id
+          ? { ...current, text, isLoading: false }
+          : current,
+      );
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Не удалось составить отклик';
+      setResponseDialog((current) =>
+        current && current.vacancy.id === vacancy.id
+          ? { ...current, isLoading: false, error: message }
+          : current,
+      );
+    }
+  }
+
+  /** Скопировать, пометить откликнувшимся, закрыть окно и открыть вакансию. */
+  async function handleCopyMarkAndOpen(): Promise<void> {
+    if (!responseDialog) {
+      return;
+    }
+
+    const { vacancy, text } = responseDialog;
+
+    if (!(await copyToClipboard(text))) {
+      toast.warning('Не удалось скопировать текст в буфер обмена');
+    }
+
+    if (!(await handleReview(vacancy, 'applied', text))) {
+      return;
+    }
+
+    setResponseDialog(null);
+    openVacancy(vacancy);
+  }
+
+  /** Скопировать, закрыть окно и открыть вакансию (без пометки). */
+  async function handleCopyAndOpen(): Promise<void> {
+    if (!responseDialog) {
+      return;
+    }
+
+    if (!(await copyToClipboard(responseDialog.text))) {
+      toast.warning('Не удалось скопировать текст в буфер обмена');
+    }
+
+    const target = responseDialog.vacancy;
+    setResponseDialog(null);
+    openVacancy(target);
+  }
+
+  /** Просто скопировать текст, оставив окно открытым. */
+  async function handleCopyResponse(): Promise<void> {
+    if (!responseDialog) {
+      return;
+    }
+
+    if (await copyToClipboard(responseDialog.text)) {
+      toast.success('Текст отклика скопирован');
+    } else {
+      toast.error('Не удалось скопировать текст в буфер обмена');
     }
   }
 
@@ -460,28 +569,32 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
             </SelectContent>
           </Select>
 
-          <Button
-            variant="outline"
-            disabled={
-              isLoading ||
-              isStartingAnalysis ||
-              isAnalysisRunning ||
-              isAiFilterRunning ||
-              resumes.length === 0 ||
-              selectedResumeId === 'all'
-            }
-            onClick={() => void handleStartAnalysis()}
-          >
-            {isAnalysisRunning ? 'Анализирует…' : 'Детальный анализ'}
-          </Button>
+          {showAiTools && (
+            <>
+              <Button
+                variant="outline"
+                disabled={
+                  isLoading ||
+                  isStartingAnalysis ||
+                  isAnalysisRunning ||
+                  isAiFilterRunning ||
+                  resumes.length === 0 ||
+                  selectedResumeId === 'all'
+                }
+                onClick={() => void handleStartAnalysis()}
+              >
+                {isAnalysisRunning ? 'Анализирует…' : 'Детальный анализ'}
+              </Button>
 
-          <Button
-            variant="outline"
-            disabled={isLoading || isStartingAiFilter || isAiFilterRunning || isAnalysisRunning}
-            onClick={() => void handleStartAiFilter()}
-          >
-            {isAiFilterRunning ? 'ИИ фильтрует…' : 'Отфильтровать по стоп словам'}
-          </Button>
+              <Button
+                variant="outline"
+                disabled={isLoading || isStartingAiFilter || isAiFilterRunning || isAnalysisRunning}
+                onClick={() => void handleStartAiFilter()}
+              >
+                {isAiFilterRunning ? 'ИИ фильтрует…' : 'Отфильтровать по стоп словам'}
+              </Button>
+            </>
+          )}
 
           <Button variant="outline" disabled={isLoading} onClick={() => void loadFirstPage()}>
             Обновить
@@ -505,7 +618,7 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
         </p>
       </div>
 
-      {(aiJob || aiFilterError || analysisJob || analysisError) && (
+      {showAiTools && (aiJob || aiFilterError || analysisJob || analysisError) && (
         <div className="space-y-1">
           {aiJob && (
             <p className="text-sm text-muted-foreground">
@@ -607,13 +720,17 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
                 </div>
               )}
 
-              <div className="space-y-1 text-xs text-muted-foreground">
-                <p>Ответ ИИ: {vacancy.aiReason ?? 'ещё не проверялась'}</p>
-                <p className="whitespace-pre-line">
-                  Детальный анализ: {vacancy.aiAnalysis ?? 'ещё не выполнялся'}
-                </p>
-                {vacancy.parsedAt && <p>Спарсена: {formatDateTime(vacancy.parsedAt)}</p>}
-              </div>
+              {(showAiTools || vacancy.parsedAt) && (
+                <div className="space-y-1 text-xs text-muted-foreground">
+                  {showAiTools && <p>Ответ ИИ: {vacancy.aiReason ?? 'ещё не проверялась'}</p>}
+                  {showAiTools && (
+                    <p className="whitespace-pre-line">
+                      Детальный анализ: {vacancy.aiAnalysis ?? 'ещё не выполнялся'}
+                    </p>
+                  )}
+                  {vacancy.parsedAt && <p>Спарсена: {formatDateTime(vacancy.parsedAt)}</p>}
+                </div>
+              )}
 
               {vacancy.url && (
                 <a
@@ -631,7 +748,7 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
                   type="button"
                   size="sm"
                   className="bg-emerald-600 text-white shadow-xs hover:bg-emerald-700"
-                  onClick={() => toast.info('Составление отклика в разработке')}
+                  onClick={() => void handleOpenResponse(vacancy)}
                 >
                   Составить отклик
                 </Button>
@@ -730,6 +847,80 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
               onClick={() => void handleDelete()}
             >
               {isDeleting ? 'Удаление…' : 'Удалить'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={responseDialog !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setResponseDialog(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Отклик на вакансию</DialogTitle>
+            <DialogDescription>
+              {responseDialog
+                ? `${responseDialog.vacancy.name}${
+                    responseDialog.vacancy.company ? ` — ${responseDialog.vacancy.company}` : ''
+                  }`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">
+              {responseDialog?.isLoading
+                ? 'ИИ составляет отклик…'
+                : 'Проверьте текст и при необходимости отредактируйте его перед отправкой.'}
+            </p>
+            <Textarea
+              value={responseDialog?.text ?? ''}
+              onChange={(event) => {
+                const value = event.target.value;
+                setResponseDialog((current) => (current ? { ...current, text: value } : current));
+              }}
+              disabled={responseDialog?.isLoading ?? true}
+              className="min-h-[320px]"
+              aria-label="Текст отклика"
+              placeholder={responseDialog?.isLoading ? 'Генерация…' : ''}
+            />
+            {responseDialog?.error && (
+              <p className="text-sm text-destructive">{responseDialog.error}</p>
+            )}
+          </div>
+
+          <DialogFooter className="sm:flex-wrap sm:justify-start">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!responseDialog || responseDialog.isLoading || !responseDialog.text.trim()}
+              onClick={() => void handleCopyResponse()}
+            >
+              Скопировать
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!responseDialog || responseDialog.isLoading || !responseDialog.text.trim()}
+              onClick={() => void handleCopyAndOpen()}
+            >
+              Скопировать и открыть вакансию
+            </Button>
+            <Button
+              type="button"
+              className="bg-emerald-600 text-white shadow-xs hover:bg-emerald-700"
+              disabled={!responseDialog || responseDialog.isLoading || !responseDialog.text.trim()}
+              onClick={() => void handleCopyMarkAndOpen()}
+            >
+              Скопировать, пометить и открыть вакансию
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setResponseDialog(null)}>
+              Закрыть
             </Button>
           </DialogFooter>
         </DialogContent>

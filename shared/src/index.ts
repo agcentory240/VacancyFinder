@@ -613,3 +613,16 @@ export interface VacancyReviewInput {
   /** Новый текст отклика; не передаётся — текст не меняется. */
   response_text?: string;
 }
+
+/** Тело запроса `POST /vacancies/:id/response` — генерация отклика по резюме. */
+export interface VacancyResponseGenerateInput {
+  /** ID резюме, под которое составляется отклик. */
+  resume_id: number;
+}
+
+/** Ответ `POST /vacancies/:id/response` — сгенерированный текст отклика. */
+export interface VacancyResponseResult {
+  ok: true;
+  /** Готовый текст отклика; пользователь может отредактировать его в панели. */
+  response: string;
+}
