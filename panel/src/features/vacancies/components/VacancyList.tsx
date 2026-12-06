@@ -1,12 +1,10 @@
 import type { JobStatus, VacancyListItem, VacancyStatus } from '@shared';
-import { VACANCY_STATUSES, VACANCY_SUITABLE_MIN_SCORE } from '@shared';
+import { VACANCY_SUITABLE_MIN_SCORE } from '@shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { fetchResumes } from '@/features/resumes/store/resumeSlice';
-import { cn } from '@/lib/utils';
-import { formatDateTime } from '@/shared/lib/format-date';
 import { Button } from '@/shared/ui/button';
 import {
   Dialog,
@@ -27,35 +25,10 @@ import { Switch } from '@/shared/ui/switch';
 import { Textarea } from '@/shared/ui/textarea';
 
 import { vacancyService } from '../api/vacancy.service';
+import { VacancyCard, VACANCY_STATUS_LABELS } from './VacancyCard';
 
 /** Размер страницы списка: совпадает с дефолтом сервера. */
 const PAGE_SIZE = 50;
-
-/** Подписи статусов вакансии из общего справочника. */
-const STATUS_LABELS = new Map<string, string>(
-  VACANCY_STATUSES.map((status) => [status.code, status.label]),
-);
-
-/** Визуальные стили бейджа статуса. */
-const STATUS_CLASSES: Record<VacancyStatus, string> = {
-  applied: 'bg-emerald-100 text-emerald-700',
-  wrong_profile: 'bg-amber-100 text-amber-700',
-  ignored: 'bg-muted text-muted-foreground',
-  rejected: 'bg-destructive/10 text-destructive',
-};
-
-/** Цвет бейджа процента соответствия: зелёный / жёлтый / красный. */
-function scoreClass(score: number): string {
-  if (score >= 70) {
-    return 'bg-emerald-100 text-emerald-700';
-  }
-
-  if (score >= VACANCY_SUITABLE_MIN_SCORE) {
-    return 'bg-amber-100 text-amber-700';
-  }
-
-  return 'bg-destructive/10 text-destructive';
-}
 
 /**
  * Свойства списка: `suitableOnly` — только подходящие вакансии (жёлтый/зелёный скор),
@@ -351,7 +324,7 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
         );
       }
 
-      toast.success(`Вакансия ${vacancy.id}: «${STATUS_LABELS.get(status) ?? status}»`);
+      toast.success(`Вакансия ${vacancy.id}: «${VACANCY_STATUS_LABELS.get(status) ?? status}»`);
       return true;
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Не удалось сохранить решение');
@@ -664,141 +637,68 @@ export function VacancyList({ suitableOnly = false, appliedOnly = false }: Vacan
       {items.length > 0 && (
         <div className="space-y-3">
           {items.map((vacancy) => (
-            <article
+            <VacancyCard
               key={vacancy.id}
-              className="space-y-3 rounded-xl border bg-card p-4 shadow-xs"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium">{vacancy.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {vacancy.company ?? 'Компания не указана'} · ID {vacancy.id}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {vacancy.aiScore !== null && (
-                    <span
-                      className={cn(
-                        'rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                        scoreClass(vacancy.aiScore),
-                      )}
-                    >
-                      {vacancy.aiScore}%
-                    </span>
-                  )}
-
-                  {vacancy.status ? (
-                    <span
-                      className={cn(
-                        'rounded-full px-2.5 py-0.5 text-xs font-medium',
-                        STATUS_CLASSES[vacancy.status],
-                      )}
-                    >
-                      {STATUS_LABELS.get(vacancy.status) ?? vacancy.status}
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                      Не размечено
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {vacancy.description && (
-                <p className="line-clamp-3 whitespace-pre-line text-xs text-muted-foreground">
-                  {vacancy.description}
-                </p>
-              )}
-
-              {vacancy.responseText && (
-                <div className="space-y-1 rounded-md border bg-muted/40 p-3 text-xs">
-                  <p className="font-medium">Текст отклика:</p>
-                  <p className="whitespace-pre-line text-muted-foreground">
-                    {vacancy.responseText}
-                  </p>
-                </div>
-              )}
-
-              {(showAiTools || vacancy.parsedAt) && (
-                <div className="space-y-1 text-xs text-muted-foreground">
-                  {showAiTools && <p>Ответ ИИ: {vacancy.aiReason ?? 'ещё не проверялась'}</p>}
-                  {showAiTools && (
-                    <p className="whitespace-pre-line">
-                      Детальный анализ: {vacancy.aiAnalysis ?? 'ещё не выполнялся'}
-                    </p>
-                  )}
-                  {vacancy.parsedAt && <p>Спарсена: {formatDateTime(vacancy.parsedAt)}</p>}
-                </div>
-              )}
-
-              {vacancy.url && (
-                <a
-                  className="inline-block break-all text-sm font-medium text-primary underline-offset-4 hover:underline"
-                  href={vacancy.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {vacancy.url}
-                </a>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  className="bg-emerald-600 text-white shadow-xs hover:bg-emerald-700"
-                  onClick={() => void handleOpenResponse(vacancy)}
-                >
-                  Составить отклик
-                </Button>
-
-                <Button
-                  type="button"
-                  size="sm"
-                  className="bg-sky-600 text-white shadow-xs hover:bg-sky-700"
-                  disabled={busyId === vacancy.id}
-                  onClick={() =>
-                    void handleReview(vacancy, 'applied', 'Помечен откликнувшимся без отклика')
-                  }
-                >
-                  Пометить откликнувшимся
-                </Button>
-
-                {vacancy.status !== 'ignored' && (
+              vacancy={vacancy}
+              showAiPlaceholders={showAiTools}
+              actions={
+                <>
                   <Button
-                    variant="outline"
+                    type="button"
                     size="sm"
-                    className="border-muted-foreground/30 bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-                    disabled={busyId === vacancy.id}
-                    onClick={() => void handleReview(vacancy, 'ignored')}
+                    className="bg-emerald-600 text-white shadow-xs hover:bg-emerald-700"
+                    onClick={() => void handleOpenResponse(vacancy)}
                   >
-                    Не учитывать
+                    Составить отклик
                   </Button>
-                )}
 
-                {vacancy.status !== 'wrong_profile' && (
                   <Button
-                    variant="outline"
+                    type="button"
                     size="sm"
-                    className="border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200 hover:text-amber-900"
+                    className="bg-sky-600 text-white shadow-xs hover:bg-sky-700"
                     disabled={busyId === vacancy.id}
-                    onClick={() => void handleReview(vacancy, 'wrong_profile')}
+                    onClick={() =>
+                      void handleReview(vacancy, 'applied', 'Помечен откликнувшимся без отклика')
+                    }
                   >
-                    Не тот профиль
+                    Пометить откликнувшимся
                   </Button>
-                )}
 
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={isDeleting}
-                  onClick={() => setDeleteTarget(vacancy)}
-                >
-                  Удалить
-                </Button>
-              </div>
-            </article>
+                  {vacancy.status !== 'ignored' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-muted-foreground/30 bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                      disabled={busyId === vacancy.id}
+                      onClick={() => void handleReview(vacancy, 'ignored')}
+                    >
+                      Не учитывать
+                    </Button>
+                  )}
+
+                  {vacancy.status !== 'wrong_profile' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200 hover:text-amber-900"
+                      disabled={busyId === vacancy.id}
+                      onClick={() => void handleReview(vacancy, 'wrong_profile')}
+                    >
+                      Не тот профиль
+                    </Button>
+                  )}
+
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={isDeleting}
+                    onClick={() => setDeleteTarget(vacancy)}
+                  >
+                    Удалить
+                  </Button>
+                </>
+              }
+            />
           ))}
 
           {loadMoreError && <p className="text-sm text-destructive">{loadMoreError}</p>}
