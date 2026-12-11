@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VacancyFinder</title>
+    <script>
+      try {
+        if (window.localStorage.getItem('VACANCY_FINDER_THEME') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (error) {
+        // Хранилище недоступно — остаёмся на светлой теме по умолчанию.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

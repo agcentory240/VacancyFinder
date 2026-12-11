@@ -5,6 +5,7 @@ const STORAGE_PREFIX = 'VACANCY_FINDER_';
 /** Ключи приложения (без префикса). */
 export const storageKeys = {
   resumesShowArchive: 'RESUMES_SHOW_ARCHIVE',
+  theme: 'THEME',
 } as const;
 
 export type StorageKey = (typeof storageKeys)[keyof typeof storageKeys];

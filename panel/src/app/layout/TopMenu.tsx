@@ -1,7 +1,9 @@
-import { Briefcase, History, LayoutDashboard, List, ListChecks, Plus, Search, Send, Star, Trash2, Users } from 'lucide-react';
+import { Briefcase, History, LayoutDashboard, List, ListChecks, Moon, Plus, Search, Send, Star, Sun, Trash2, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
+import { useTheme } from '@/shared/hooks/use-theme';
+import { Button } from '@/shared/ui/button';
 import {
   Menubar,
   MenubarContent,
@@ -12,6 +14,8 @@ import {
 
 export function TopMenu() {
   const { pathname } = useLocation();
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === 'dark';
   const isDashboardActive = pathname.startsWith('/dashboard');
   const isResumesActive = pathname.startsWith('/resume');
   const isVacanciesActive = pathname.startsWith('/vacancies');
@@ -113,6 +117,18 @@ export function TopMenu() {
             </MenubarContent>
           </MenubarMenu>
         </Menubar>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="ml-auto"
+          onClick={toggleTheme}
+          aria-label={isDark ? 'Включить светлую тему' : 'Включить тёмную тему'}
+          title={isDark ? 'Включить светлую тему' : 'Включить тёмную тему'}
+        >
+          {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        </Button>
       </div>
     </header>
   );
